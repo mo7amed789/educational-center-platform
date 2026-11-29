@@ -5,6 +5,8 @@ import { buildApp } from '../src/server.js';
 import { prisma } from '../src/prisma.js';
 
 describe('finance permission boundaries on non-finance workflows', () => {
+  // Helpers these view slices call but that live elsewhere in the page script.
+  const pageStubs = "var localReportDate = function() { return '2026-11-29'; }; var canNavigate = function() { return true; }; var closeCommandPalette = function() {};";
   const app = buildApp(); const id = 960001; const month = new Date().toISOString().slice(0, 7);
   let center: string; const cookies: Record<string, string> = {}, users: Record<string, string> = {};
   beforeAll(async () => {
@@ -67,11 +69,11 @@ describe('finance permission boundaries on non-finance workflows', () => {
     const html = readFileSync('center-admin-v2.html', 'utf8');
     const state = { currentRole: 'RECEPTIONIST', currentUser: {}, sessionEpoch: 3, reports: { financialVisible: true }, teachers: ['private'], groups: [], courses: [], classrooms: [], students: ['private'], sessions: [], subscriptions: ['private'], attendance: {}, searchQuery: '', sessionsAvailable: true };
     const start = html.indexOf('function clearCenterData()'), end = html.indexOf('function clearPrivateView()', start);
-    new Function('STATE', html.slice(start, end) + '; clearCenterData();')(state);
+    new Function('STATE', pageStubs + html.slice(start, end) + '; clearCenterData();')(state);
     expect(state.sessionEpoch).toBe(4); expect(state.reports).toBeNull(); expect(state.students).toEqual([]); expect(state.subscriptions).toEqual([]);
     const pending: Array<(value: object) => void> = []; let renders = 0;
     const loadStart = html.indexOf('function loadAllCenterData()'), loadEnd = html.indexOf('/* ==========================================================================', loadStart);
-    const load = new Function('STATE', 'api', 'renderActiveView', 'loadParentChildren', html.slice(loadStart, loadEnd) + '; return loadAllCenterData;');
+    const load = new Function('STATE', 'api', 'renderActiveView', 'loadParentChildren', pageStubs + html.slice(loadStart, loadEnd) + '; return loadAllCenterData;');
     load(state, () => new Promise(resolve => pending.push(resolve)), () => { renders++; }, () => {})();
     state.sessionEpoch++;
     for (const resolve of pending) resolve({ items: ['old private data'], teachers: ['old teacher'], reports: {}, financialVisible: true, revenue: { amount: 123 } });
@@ -85,7 +87,7 @@ describe('finance permission boundaries on non-finance workflows', () => {
   });
   it('retains a real zero rather than inventing demo revenue or active lessons', () => {
     const html = readFileSync('center-admin-v2.html', 'utf8'); const start = html.indexOf('function renderDashboardView(c)'); const end = html.indexOf('/* 2. STUDENTS VIEW */', start);
-    const render = new Function('STATE', 'getSvgIcon', 'safeText', html.slice(start, end) + '; return renderDashboardView;');
+    const render = new Function('STATE', 'getSvgIcon', 'safeText', pageStubs + html.slice(start, end) + '; return renderDashboardView;');
     const state = { students: [], teachers: [], groups: [], sessions: [], reports: { financialVisible: true, revenue: { amount: 0 }, counts: { students: 0, teachers: 0, groups: 0 } } };
     const output = { innerHTML: '' }; render(state, () => '', String)(output);
     expect(output.innerHTML).not.toContain('42,850'); expect(output.innerHTML).not.toContain('آمن ومحدث'); expect(output.innerHTML).not.toContain('قاعة 1');

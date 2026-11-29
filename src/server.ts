@@ -10,6 +10,7 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
+import { studentSearchWhere } from './studentSearch.js';
 import { prisma } from './prisma.js';
 import { branchScope, assignedGroupScope, studentScope, teacherScope, branchForWrite, registerBranchScopeGuard, isBranchBound } from './resourceScopes.js';
 import { registerMonthlyReportRoutes } from './monthlyReports.js';
@@ -277,15 +278,16 @@ export function buildApp() {
     if (!user.centerId || (!(await authorize(user.id, 'students.view', { centerId: user.centerId })) && !(await authorize(user.id, 'students.view_assigned', { centerId: user.centerId })))) return reply.code(403).send({ error: 'FORBIDDEN' });
     const query = z.object({ page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(25), search: z.string().trim().max(100).optional() }).parse(request.query);
     const canViewCenterStudents = ['SUPER_ADMIN', 'CENTER_OWNER', 'CENTER_ADMIN', 'BRANCH_ADMIN', 'RECEPTIONIST'].includes(user.role);
-    const where = canViewCenterStudents
-      ? { ...branchScope(user), ...(query.search ? { name: { contains: query.search } } : {}) }
+    const scope = canViewCenterStudents
+      ? branchScope(user)
       : user.role === 'TEACHER'
-        ? { ...branchScope(user), enrollments: { some: { group: assignedGroupScope(user) } }, ...(query.search ? { name: { contains: query.search } } : {}) }
+        ? { ...branchScope(user), enrollments: { some: { group: assignedGroupScope(user) } } }
       : user.role === 'STUDENT'
-        ? { ...branchScope(user), userId: user.id, ...(query.search ? { name: { contains: query.search } } : {}) }
+        ? { ...branchScope(user), userId: user.id }
         : null;
-    if (!where) return reply.code(403).send({ error: 'RESOURCE_SCOPE_REQUIRED' });
-    const [items, total] = await prisma.$transaction([prisma.student.findMany({ where, include: { enrollments: { where: { group: assignedGroupScope(user) }, select: { groupId: true } } }, orderBy: { name: 'asc' }, skip: (query.page - 1) * query.pageSize, take: query.pageSize }), prisma.student.count({ where })]);
+    if (!scope) return reply.code(403).send({ error: 'RESOURCE_SCOPE_REQUIRED' });
+    const where = { AND: [scope, studentSearchWhere(query.search)] };
+    const [items, total] = await prisma.$transaction([prisma.student.findMany({ where, include: { enrollments: { where: { group: assignedGroupScope(user) }, select: { groupId: true } } }, orderBy: [{ name: 'asc' }, { id: 'asc' }], skip: (query.page - 1) * query.pageSize, take: query.pageSize }), prisma.student.count({ where })]);
     return { items, page: query.page, pageSize: query.pageSize, total };
   });
 

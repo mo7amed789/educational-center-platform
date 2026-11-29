@@ -1364,40 +1364,23 @@ table.data-table tr:hover td {
 /* ==========================================================================
    SPOTLIGHT COMMAND PALETTE MODAL
    ========================================================================== */
-.command-palette-backdrop {
+dialog.command-palette {
   position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(10px);
-  z-index: 2000;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding-top: 15vh;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--transition-fast);
-}
-.command-palette-backdrop.open {
-  opacity: 1;
-  pointer-events: auto;
-}
-.command-palette {
-  width: 100%;
-  max-width: 580px;
+  inset: clamp(16px, 12vh, 120px) 0 auto;
+  margin: 0 auto;
+  padding: 0;
+  width: min(580px, calc(100% - 24px));
+  max-width: none;
+  max-height: 78vh;
   background: var(--bg-surface);
+  color: var(--tx);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  transform: translateY(12px) scale(0.97);
-  transition: transform var(--transition-normal);
+  overflow: auto;
 }
-.command-palette-backdrop.open .command-palette {
-  transform: translateY(0) scale(1);
-}
+#topbarExportBtn[hidden] { display: none; }
+dialog.command-palette::backdrop { background: rgba(0, 0, 0, 0.6); }
 .command-palette-input {
   display: flex;
   align-items: center;
@@ -1412,6 +1395,7 @@ table.data-table tr:hover td {
 }
 .command-palette-input input {
   flex: 1;
+  min-width: 0;
   background: transparent;
   border: none;
   outline: none;
@@ -1441,12 +1425,38 @@ table.data-table tr:hover td {
   text-align: right;
   font-family: inherit;
   font-size: 13.5px;
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast);
 }
-.command-result-item:hover, .command-result-item.selected {
-  background: var(--bg-surface-elevated);
-  transform: translateX(-4px);
+.command-result-item:hover, .command-result-item:focus-visible { background: var(--bg-surface-elevated); }
+.command-palette button:focus-visible, .daily-panel button:focus-visible, .directory-pagination button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.command-palette-input:focus-within { border-bottom-color: var(--tx-muted); }
+.command-result-item > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.daily-panel { min-width: 0; }
+.daily-panel .panel-header { flex-wrap: wrap; gap: 12px; }
+.daily-shortcuts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
+.daily-shortcuts .btn, .daily-session .btn, .directory-pagination .btn { min-height: 36px; }
+.daily-sessions { list-style: none; margin: 0; padding: 0; }
+.daily-session { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--border); }
+.daily-session p { margin: 4px 0 0; color: var(--tx-muted); font-size: 13px; overflow-wrap: anywhere; }
+.daily-session strong { overflow-wrap: anywhere; }
+.daily-session-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.daily-session-more { padding-block-start: 10px; }
+.daily-session-more summary { cursor: pointer; margin-block-end: 8px; }
+.directory-search { flex-wrap: wrap; }
+.directory-search .field { flex: 1 1 220px; min-width: 0; }
+.directory-pagination { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-block-start: 12px; }
+.directory-pagination [role="status"] { flex: 1 1 160px; }
+@media (max-width: 570px) {
+  .daily-session { grid-template-columns: minmax(0, 1fr); }
+  .directory-table .table-wrapper { overflow: visible; }
+  .directory-table table, .directory-table tbody { display: block; min-width: 0; }
+  .directory-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .directory-table tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 12px; padding: 12px; border-bottom: 1px solid var(--border); }
+  .directory-table table.data-table td { min-width: 0; padding: 2px 0; border: 0; white-space: normal; overflow-wrap: anywhere; }
+  .directory-table td[colspan], .directory-table td:nth-child(5), .directory-table td:last-child { grid-column: 1 / -1; }
+  .directory-table td:nth-child(3)::before, .directory-table td:nth-child(4)::before { content: attr(data-label); display: block; color: var(--tx-muted); }
 }
+
 .command-result-item .badge {
   margin-right: auto;
 }
@@ -1945,7 +1955,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     <button class="icon-btn school-menu-close" type="button" aria-label="إغلاق القائمة" onclick="toggleSidebar()">×</button>
   </div>
 
-  <nav class="nav-menu" id="navMenu">
+  <nav class="nav-menu" id="navMenu" aria-label="أقسام المنصة">
     <!-- Populated by JavaScript -->
   </nav>
 
@@ -1979,7 +1989,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
     <div class="topbar-left">
       <!-- Spotlight Command Palette Trigger -->
-      <button class="spotlight-btn" onclick="openCommandPalette()" title="بحث سريع والوصول الفوري (Ctrl+K)">
+      <button class="spotlight-btn" id="quickSearchBtn" type="button" onclick="openCommandPalette()" aria-label="فتح البحث السريع" aria-keyshortcuts="Control+k Meta+k" title="البحث السريع (Ctrl+K / ⌘K)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
         <span>بحث سريع...</span>
         <kbd>⌘K</kbd>
@@ -1991,7 +2001,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
       </button>
 
       <!-- Excel Export Shortcut -->
-      <button class="btn btn-secondary btn-sm" onclick="exportExcel()" title="تصدير بيانات السنتر إلى Excel">
+      <button class="btn btn-secondary btn-sm" id="topbarExportBtn" hidden onclick="exportExcel()" title="تصدير بيانات السنتر إلى Excel">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
         <span>تصدير Excel</span>
       </button>
@@ -1999,23 +2009,21 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   </header>
 
   <!-- VIEW CONTAINER -->
-  <main class="view-container" id="appMain">
+  <main class="view-container" id="appMain" tabindex="-1">
     <!-- View content loaded dynamically -->
   </main>
 </div>
 
 <!-- SPOTLIGHT COMMAND PALETTE -->
-<div class="command-palette-backdrop" id="commandPaletteBackdrop" onclick="closeCommandPalette(event)">
-  <div class="command-palette" onclick="event.stopPropagation()">
-    <div class="command-palette-input">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-      <input type="text" id="commandPaletteInput" placeholder="اكتب للبحث عن طالب، مدرس، صفحة، أو إجراء..." oninput="handleCommandSearch(this.value)">
-    </div>
-    <div class="command-palette-results" id="commandPaletteResults">
-      <!-- Populated dynamically -->
-    </div>
+<dialog class="command-palette" id="commandPalette" aria-label="البحث السريع" oncancel="event.preventDefault(); closeCommandPalette()">
+  <div class="command-palette-input">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    <input type="search" id="commandPaletteInput" maxlength="100" autocomplete="off" autofocus aria-label="ابحث عن صفحة أو طالب" placeholder="ابحث عن صفحة أو طالب…" oninput="handleCommandSearch(this.value)">
+    <button class="icon-btn" type="button" aria-label="إغلاق البحث السريع" onclick="closeCommandPalette()">×</button>
   </div>
-</div>
+  <div class="command-palette-results" id="commandPaletteResults" aria-label="نتائج البحث"></div>
+  <p id="commandPaletteStatus" class="monthly-note" style="padding:0 12px" role="status" aria-live="polite"></p>
+</dialog>
 
 <!-- STUDENT DETAILS & ACTION SHEET DIALOG -->
 <dialog class="custom-modal" id="studentDetailModal">
@@ -2138,7 +2146,7 @@ var STATE = {
   sessionsAvailable: false,
   centerLoading: false,
   sessionEpoch: 0,
-  searchQuery: '',
+  studentsDirectory: null,
 };
 
 var API_BASE = window.location.protocol === 'file:' ? 'http://127.0.0.1:3000' : '';
@@ -2256,7 +2264,9 @@ function clearCenterData() {
   if (typeof newKioskProfile === 'function') KIOSK_PROFILE = newKioskProfile();
   STATE.teachers = []; STATE.groups = []; STATE.courses = []; STATE.classrooms = [];
   STATE.students = []; STATE.sessions = []; STATE.subscriptions = []; STATE.attendance = {};
-  STATE.reports = null; STATE.sessionsAvailable = false; STATE.centerLoading = false; STATE.searchQuery = '';
+  STATE.reports = null; STATE.sessionsAvailable = false; STATE.centerLoading = false;
+  STATE.studentsDirectory = null;
+  closeCommandPalette();
 }
 function clearPrivateView() {
   document.querySelectorAll('dialog').forEach(function(dialog) { if (dialog.open) dialog.close(); });
@@ -2268,9 +2278,10 @@ function clearPrivateView() {
 function initSession(user) {
   clearCenterData(); clearPrivateView();
   STATE.activeView = 'dashboard';
-  document.getElementById('roleGate').hidden = true;
   var role = user.role;
   STATE.currentRole = role;
+  document.getElementById('roleGate').hidden = true;
+  document.getElementById('topbarExportBtn').hidden = !canExportFromTopbar();
   STUDENT_REPORT = newStudentReport();
   
   document.getElementById('sidebarUserName').textContent = user.name;
@@ -2281,6 +2292,7 @@ function initSession(user) {
   PARENT_REPORT = newParentReport();
   GRADE_ENTRY = newGradeEntry();
   EXAM_PAGE = newExamPage();
+  STATE.centerLoading = role !== 'STUDENT' && role !== 'GUARDIAN';
   buildNavigationForRole(role);
   loadAllCenterData();
 }
@@ -2288,6 +2300,9 @@ function initSession(user) {
 function logoutSession() {
   clearCenterData(); clearPrivateView();
   PARENT_REPORT = newParentReport(); GRADE_ENTRY = newGradeEntry();
+  ATTENDANCE_PAGE = newAttendancePage();
+  STATE.currentUser = null; STATE.currentRole = null;
+  document.getElementById('topbarExportBtn').hidden = true;
   api('/api/auth/logout', { method: 'POST' }).then(function() {
     STATE.currentUser = null;
     STATE.currentRole = null;
@@ -2378,9 +2393,7 @@ function buildNavigationForRole(role) {
     nav.appendChild(btn);
   });
 
-  if (!allowed.some(function(t) { return t.id === STATE.activeView; })) {
-    if (allowed.length > 0) switchView(allowed[0].id);
-  }
+  if (allowed.length > 0) switchView(allowed.some(function(t) { return t.id === STATE.activeView; }) ? STATE.activeView : allowed[0].id);
 }
 
 function toggleSidebar() {
@@ -2389,7 +2402,16 @@ function toggleSidebar() {
   document.getElementById('mobileMenuBtn').setAttribute('aria-expanded', String(expanded));
 }
 
+function canNavigate(viewId) {
+  return navigationTabsForRole(STATE.currentRole).some(function(tab) { return tab.id === viewId; });
+}
+
+function canExportFromTopbar() {
+  return canNavigate('subscriptions');
+}
+
 function switchView(viewId) {
+  if (!STATE.currentUser || (!canNavigate(viewId) && !(STATE.currentRole === 'TEACHER' && viewId === 'exams'))) return;
   STATE.activeView = viewId;
   document.getElementById('sidebar').classList.remove('mobile-open');
   document.getElementById('mobileMenuBtn').setAttribute('aria-expanded', 'false');
@@ -2406,6 +2428,9 @@ function switchView(viewId) {
   currentBtns.forEach(function(b) {
     if (b.dataset.view === (STATE.currentRole === 'TEACHER' && viewId === 'exams' ? 'grades' : viewId)) {
       b.classList.add('active');
+      b.setAttribute('aria-current', 'page');
+    } else {
+      b.removeAttribute('aria-current');
     }
   });
 
@@ -2428,7 +2453,13 @@ function loadAllCenterData() {
     return loadParentChildren();
   }
   var epoch = STATE.sessionEpoch;
-  STATE.centerLoading = true; renderActiveView();
+  STATE.centerLoading = true;
+  if (STATE.studentsDirectory) {
+    STATE.studentsDirectory.sequence++;
+    STATE.studentsDirectory.loaded = false;
+    STATE.studentsDirectory.loading = false;
+  }
+  renderActiveView();
   var p1 = api('/api/center/overview').then(function(res) {
     if (epoch !== STATE.sessionEpoch) return;
     STATE.teachers = res.teachers || [];
@@ -2449,17 +2480,17 @@ function loadAllCenterData() {
     if (epoch === STATE.sessionEpoch) STATE.reports = null;
   });
 
-  var p4 = api('/api/center/sessions').then(function(res) {
+  var p4 = canNavigate('dashboard') ? api('/api/center/sessions?date=' + encodeURIComponent(localReportDate())).then(function(res) {
     if (epoch !== STATE.sessionEpoch) return;
     STATE.sessions = res.items || []; STATE.sessionsAvailable = true;
   }).catch(function() {
     if (epoch === STATE.sessionEpoch) { STATE.sessions = []; STATE.sessionsAvailable = false; }
-  });
+  }) : Promise.resolve();
 
-  var p5 = api('/api/center/subscriptions').then(function(res) {
+  var p5 = canNavigate('subscriptions') ? api('/api/center/subscriptions').then(function(res) {
     if (epoch !== STATE.sessionEpoch) return;
     STATE.subscriptions = res.items || [];
-  }).catch(function() {});
+  }).catch(function() {}) : Promise.resolve();
 
   Promise.allSettled([p1, p2, p3, p4, p5]).finally(function() {
     if (epoch === STATE.sessionEpoch && STATE.currentUser) { STATE.centerLoading = false; renderActiveView(); }
@@ -2502,21 +2533,37 @@ function renderDashboardView(c) {
   var totalTeachers = STATE.teachers.length;
   var totalGroups = STATE.groups.length;
   var totalRevenue = STATE.reports && STATE.reports.financialVisible && STATE.reports.revenue ? STATE.reports.revenue.amount : null;
-  var today = new Date().getFullYear() + '-' + String(new Date().getMonth() + 1).padStart(2, '0') + '-' + String(new Date().getDate()).padStart(2, '0');
-  var todaySessions = STATE.sessions.filter(function(row) { return row.date === today; });
+  var today = localReportDate();
+  var todaySessions = prioritizeTodaySessions(STATE.sessions, today);
   var activeSessions = STATE.sessionsAvailable ? todaySessions.filter(function(row) { return row.status === 'active'; }).length : 'غير متاح';
 
   c.innerHTML = `
     <div class="view-header school-dashboard-header">
       <div class="view-title-group">
-        <span class="school-dashboard-eyebrow">✦ مساحة العمل اليومية</span><h1>كل تفاصيل سنترك، معًا.</h1>
-        <p>نظرة عامة على مؤشرات الأداء، الحصص الحالية، والتحصيل المالي في السنتر</p>
+        <h1>لوحة العمل اليومية</h1>
+        <p>راجع حصص اليوم وانتقل إلى مهام الاستقبال والإدارة.</p>
       </div>
       <div class="view-actions">
         <button class="btn btn-sm" onclick="openStudentModal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> تسجيل طالب جديد</button>
         <button class="btn btn-secondary btn-sm" onclick="switchView('kiosk')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/></svg> كشك المسح السريع</button>
       </div>
     </div>
+
+    <nav class="daily-shortcuts" aria-label="المهام اليومية">
+      <button type="button" class="btn btn-secondary" onclick="switchView('students')">${getSvgIcon('students')} دليل الطلاب</button>
+      <button type="button" class="btn btn-secondary" onclick="switchView('attendance')">${getSvgIcon('check')} سجل الحضور</button>
+      ${canNavigate('subscriptions') ? `<button type="button" class="btn btn-secondary" onclick="switchView('subscriptions')">${getSvgIcon('receipt')} الاشتراكات والفوترة</button>` : ''}
+    </nav>
+    <section class="panel daily-panel" aria-labelledby="dailySessionsHeading">
+      <div class="panel-header">
+        <div><h2 class="panel-title" id="dailySessionsHeading">حصص اليوم</h2><span class="panel-subtitle"><time datetime="${today}">${safeText(new Intl.DateTimeFormat('ar-EG', { dateStyle: 'full' }).format(new Date(today + 'T12:00:00')))}</time></span></div>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="switchView('schedule')">عرض الجدول الأسبوعي</button>
+      </div>
+      ${!STATE.sessionsAvailable
+        ? `<p class="monthly-note" role="status">تعذر تحميل حصص اليوم.</p><button class="btn btn-secondary btn-sm" type="button" onclick="loadAllCenterData()">إعادة المحاولة</button>`
+        : !todaySessions.length ? `<p class="monthly-note">لا توجد حصص مسجلة لهذا اليوم.</p>`
+        : `<ul class="daily-sessions">${todaySessions.slice(0, 5).map(renderDailySession).join('')}</ul>${todaySessions.length > 5 ? `<details class="daily-session-more"><summary>عرض باقي حصص اليوم (${(todaySessions.length - 5).toLocaleString('ar-EG')})</summary><ul class="daily-sessions">${todaySessions.slice(5).map(renderDailySession).join('')}</ul></details>` : ''}`}
+    </section>
 
     <!-- KPI FINTECH METRICS -->
     <div class="kpi-grid">
@@ -2531,7 +2578,7 @@ function renderDashboardView(c) {
         </div>
       </div>
 
-      <div class="kpi-card" style="--kpi-color: var(--accent-teal); --kpi-bg: var(--accent-teal-soft)">
+      ${canNavigate('subscriptions') ? `<div class="kpi-card" style="--kpi-color: var(--accent-teal); --kpi-bg: var(--accent-teal-soft)">
         <div class="kpi-header">
           <span class="kpi-title">قيمة الاشتراكات (مسدد / جزئي)</span>
           <div class="kpi-icon">${getSvgIcon('receipt')}</div>
@@ -2540,7 +2587,7 @@ function renderDashboardView(c) {
         <div class="kpi-footer">
           <span>مؤشر اشتراكات، وليس كشف تحصيل نقدي</span>
         </div>
-      </div>
+      </div>` : ''}
 
       <div class="kpi-card" style="--kpi-color: var(--accent-blue); --kpi-bg: var(--accent-blue-soft)">
         <div class="kpi-header">
@@ -2565,160 +2612,171 @@ function renderDashboardView(c) {
         </div>
       </div>
     </div>
-
-    <!-- ONGOING SESSIONS RADAR & ACTIONS -->
-    <div class="dashboard-layout" style="display:grid;grid-template-columns:2fr 1fr;gap:24px;margin-bottom:28px">
-      <div class="panel" style="margin-bottom:0">
-        <div class="panel-header">
-          <div>
-            <h3 class="panel-title">حصص اليوم والحالة المباشرة</h3>
-            <span class="panel-subtitle">متابعة مواعيد الحصص والقاعات ومعدلات الحضور الفعلي</span>
-          </div>
-          <button class="btn btn-secondary btn-sm" onclick="switchView('schedule')">عرض الجدول الكامل</button>
-        </div>
-
-        <div class="table-wrapper">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>المجموعة / المادة</th>
-                <th>المعلم</th>
-                <th>الموعد</th>
-                <th>القاعة</th>
-                <th>الحالة</th>
-                <th>إجراء سريع</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${!STATE.sessionsAvailable ? '<tr><td colspan="6">لم تتوفر بيانات الحصص بعد.</td></tr>' : todaySessions.length === 0 ? '<tr><td colspan="6">لا توجد حصص مسجلة لهذا اليوم.</td></tr>' : todaySessions.slice(0, 5).map(function(session) {
-                var group = session.group || STATE.groups.find(function(row) { return row.id === session.groupId; }) || {};
-                var teacher = group.teacher || STATE.teachers.find(function(row) { return row.id === group.teacherId; });
-                var status = { active: 'جارية الآن', scheduled: 'مجدولة', completed: 'مكتملة', cancelled: 'ملغاة' }[session.status] || 'غير محددة';
-                return `<tr>
-                  <td><strong>${safeText(group.grade || '#' + session.groupId)}</strong></td>
-                  <td>${safeText(teacher ? teacher.name : 'غير محدد')}</td>
-                  <td>${safeText(session.startsAt)} - ${safeText(session.endsAt)}</td>
-                  <td>${safeText(session.classroom ? session.classroom.name : 'غير محددة')}</td>
-                  <td><span class="badge badge-neutral">${safeText(status)}</span></td>
-                  <td><button class="btn btn-secondary btn-sm" onclick="switchView('attendance')">تسجيل الحضور</button></td>
-                </tr>`;
-              }).join('')}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- FINTECH QUICK ACTION DOCK -->
-      <div class="panel" style="margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between">
-        <div>
-          <h3 class="panel-title">الإجراءات السريعة</h3>
-          <p class="panel-subtitle">الوصول الفوري للمهام اليومية الأكثر تكراراً</p>
-          
-          <div style="display:flex;flex-direction:column;gap:10px;margin-top:16px">
-            <button class="btn btn-secondary" style="justify-content:flex-start" onclick="openStudentModal()">
-              ${getSvgIcon('students')} <span>تسجيل طالب جديد</span>
-            </button>
-            <button class="btn btn-secondary" style="justify-content:flex-start" onclick="switchView('kiosk')">
-              ${getSvgIcon('scan')} <span>فتح كشك الباركود للاستقبال</span>
-            </button>
-            <button class="btn btn-secondary" style="justify-content:flex-start" onclick="switchView('subscriptions')">
-              ${getSvgIcon('receipt')} <span>تسجيل دفعة اشتراك شهرية</span>
-            </button>
-            <button class="btn btn-secondary" style="justify-content:flex-start" onclick="exportExcel()">
-              ${getSvgIcon('database')} <span>تصدير نسخة احتياطية Excel</span>
-            </button>
-          </div>
-        </div>
-
-        <div style="background:var(--bg-surface-elevated);border-radius:var(--radius-md);padding:14px;margin-top:20px;border:1px solid var(--border)">
-          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
-            <span style="font-size:12px;font-weight:700">النسخ الاحتياطي السحابي</span>
-            <span class="badge badge-neutral">غير متصل</span>
-          </div>
-          <p style="font-size:11.5px;color:var(--tx-dim);margin:0">النسخ الاحتياطي السحابي غير معد. تصدير Excel ليس بديلا عن نسخة احتياطية واختبار استعادتها.</p>
-        </div>
-      </div>
-    </div>
   `;
 }
 
-/* 2. STUDENTS VIEW */
-function renderStudentsView(c) {
-  var students = STATE.students;
-  var q = STATE.searchQuery.toLowerCase();
-  var filtered = students.filter(function(s) {
-    if (!q) return true;
-    return s.name.toLowerCase().indexOf(q) > -1 || (s.phone || '').indexOf(q) > -1 || (s.parent || '').indexOf(q) > -1 || String(s.id).indexOf(q) > -1;
+function prioritizeTodaySessions(sessions, date) {
+  var priority = { active: 0, scheduled: 1, completed: 2, cancelled: 3 };
+  return sessions.filter(function(row) { return row.date === date; }).sort(function(a, b) {
+    return (priority[a.status] ?? 4) - (priority[b.status] ?? 4) || String(a.startsAt).localeCompare(String(b.startsAt));
   });
+}
 
+function renderDailySession(session) {
+  var group = session.group || STATE.groups.find(function(row) { return row.id === session.groupId; }) || {};
+  var teacher = group.teacher || STATE.teachers.find(function(row) { return row.id === group.teacherId; });
+  var status = { active: 'جارية الآن', scheduled: 'مجدولة', completed: 'مكتملة', cancelled: 'ملغاة' }[session.status] || 'غير محددة';
+  var groupId = Number(session.groupId);
+  var label = session.status === 'completed' ? 'مراجعة الحضور' : 'فتح سجل الحضور';
+  return `<li class="daily-session"><div>
+      <strong>${safeText([group.course && group.course.name, group.grade || '#' + groupId].filter(Boolean).join(' · '))}</strong>
+      <p><bdi dir="ltr">${safeText(session.startsAt + ' – ' + session.endsAt)}</bdi> · ${safeText(teacher ? teacher.name : 'المعلم غير محدد')} · ${safeText(session.classroom ? session.classroom.name : 'القاعة غير محددة')}</p>
+    </div><div class="daily-session-actions">
+      <span class="badge ${session.status === 'active' ? 'badge-success' : 'badge-neutral'}">${safeText(status)}</span>
+      ${session.status !== 'cancelled' && Number.isSafeInteger(groupId) && groupId > 0 && /^\d{4}-\d{2}-\d{2}$/.test(session.date) ? `<button type="button" class="btn btn-secondary btn-sm" onclick="openAttendanceForGroup(${groupId}, '${session.date}')" aria-label="${safeText(label + ' — مجموعة ' + groupId + '، ' + session.startsAt)}">${label}</button>` : ''}
+    </div></li>`;
+}
+
+function openAttendanceForGroup(groupId, date) {
+  var state = ATTENDANCE_PAGE;
+  if (!canNavigate('attendance') || STATE.currentRole === 'TEACHER' || state.busy || !STATE.groups.some(function(group) { return group.id === groupId; })) return;
+  state.sequence++;
+  Object.assign(state, { groupId: String(groupId), date: date || localReportDate(), rows: [], key: '', loading: false, code: '', message: '', error: '' });
+  switchView('attendance');
+  document.getElementById('attDateInput')?.focus();
+}
+
+/* 2. STUDENTS VIEW */
+function studentsDirectory() {
+  if (!STATE.studentsDirectory) STATE.studentsDirectory = { query: '', page: 1, total: 0, items: [], loaded: false, loading: false, error: '', sequence: 0 };
+  return STATE.studentsDirectory;
+}
+
+function studentSearchRequest(search, page, pageSize) {
+  var params = new URLSearchParams({ page: page, pageSize: pageSize });
+  if (search) params.set('search', search);
+  return api('/api/students?' + params.toString());
+}
+
+function renderStudentsView(c) {
+  var state = studentsDirectory();
   c.innerHTML = `
     <div class="view-header">
-      <div class="view-title-group">
-        <h1>إدارة الطلاب وشؤون التسجيل</h1>
-        <p>عرض وتعديل بيانات الطلاب، المجموعات المسجلين بها، وتفاصيل الاتصال بأولياء الأمور</p>
-      </div>
-      <div class="view-actions">
-        <div class="search-bar">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input type="text" placeholder="بحث بالاسم أو الهاتف أو رقم الطالب..." value="${STATE.searchQuery}" oninput="STATE.searchQuery = this.value; renderStudentsView(document.getElementById('appMain'))">
-        </div>
-        <button class="btn btn-sm" onclick="openStudentModal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> إضافة طالب</button>
-      </div>
+      <div class="view-title-group"><h1>دليل الطلاب</h1><p>ابحث في سجلات الطلاب المتاحة لحسابك.</p></div>
+      <div class="view-actions"><button type="button" class="btn btn-sm" onclick="openStudentModal()">${getSvgIcon('students')} إضافة طالب</button></div>
     </div>
+    <form class="view-actions directory-search" role="search" aria-label="البحث في دليل الطلاب" onsubmit="submitDirectorySearch(event)">
+      <div class="field"><label for="studentDirectoryQuery">الاسم، الهاتف أو كود الطالب</label><input id="studentDirectoryQuery" type="search" maxlength="100" placeholder="مثال: STUDENT:1001" value="${safeText(state.query)}"></div>
+      <button class="btn btn-secondary" type="submit">بحث</button>
+      <button class="btn btn-secondary" type="button" onclick="clearDirectorySearch()">مسح البحث</button>
+    </form>
+    <section id="studentDirectoryResults" aria-label="نتائج دليل الطلاب" style="margin-top:16px"></section>`;
+  drawStudentsDirectory();
+  if (!state.loaded && !state.loading) void loadStudentsDirectory(state.page);
+}
 
-    <div class="panel" style="padding:0;overflow:hidden">
-      <div class="table-wrapper" style="border:none">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>رقم الطالب</th>
-              <th>اسم الطالب</th>
-              <th>هاتف الطالب</th>
-              <th>ولي الأمر (واتساب)</th>
-              <th>المجموعات المسجلة</th>
-              <th>إجراءات</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${filtered.length === 0 ? '<tr><td colspan="6" style="text-align:center;padding:32px;color:var(--tx-dim)">لا يوجد طلاب مطابقين للبحث</td></tr>' : ''}
-            ${filtered.slice(0, 50).map(function(s) {
-              var groups = (s.enrollments || []).map(function(e) {
-                var g = STATE.groups.find(function(grp) { return grp.id === e.groupId; });
-                return g ? `<span class="badge badge-neutral" style="margin-left:4px">${g.grade}</span>` : `<span class="badge badge-neutral">#${e.groupId}</span>`;
-              }).join('');
+function submitDirectorySearch(event) {
+  event.preventDefault();
+  var input = document.getElementById('studentDirectoryQuery');
+  studentsDirectory().query = input.value.trim();
+  void loadStudentsDirectory(1);
+}
 
-              var waParent = s.parent ? s.parent.replace(/[^0-9]/g, '') : '';
-              if (waParent.startsWith('0')) waParent = '2' + waParent;
+function clearDirectorySearch() {
+  var input = document.getElementById('studentDirectoryQuery');
+  input.value = '';
+  studentsDirectory().query = '';
+  void loadStudentsDirectory(1);
+  input.focus();
+}
 
-              return `
-                <tr>
-                  <td><span style="font-family:var(--font-num);font-weight:700">#${s.id}</span></td>
-                  <td><strong>${s.name}</strong></td>
-                  <td><span style="font-family:var(--font-num)">${s.phone || '-'}</span></td>
-                  <td>
-                    ${s.parent ? `
-                      <a href="https://wa.me/${waParent}?text=${encodeURIComponent('أهلاً بحضرتك، من سنتر التعليم بخصوص الطالب ' + s.name)}" target="_blank" style="display:inline-flex;align-items:center;gap:6px;color:var(--wa);text-decoration:none;font-weight:600;font-family:var(--font-num)">
-                        <svg viewBox="0 0 24 24" fill="currentColor" style="width:14px;height:14px"><path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2z"/></svg>
-                        ${s.parent}
-                      </a>
-                    ` : '-'}
-                  </td>
-                  <td>${groups || '<span style="color:var(--tx-dim)">غير مسجل بمجموعة</span>'}</td>
-                  <td>
-                    <div style="display:flex;gap:6px">
-                      <button class="btn btn-secondary btn-sm" onclick="openStudentDrawer(${s.id})" title="عرض الملف والبطاقة الذكية">الملف</button>
-                      <button class="btn btn-secondary btn-sm" onclick="editStudent(${s.id})" title="تعديل">تعديل</button>
-                      <button class="btn btn-danger btn-sm" onclick="deleteStudent(${s.id})" title="حذف">حذف</button>
-                    </div>
-                  </td>
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
-        </table>
-      </div>
+function loadStudentsDirectory(page, restorePager) {
+  if (!STATE.currentUser || !canNavigate('students')) return Promise.resolve();
+  var state = studentsDirectory(), epoch = STATE.sessionEpoch, sequence = ++state.sequence;
+  var pageSize = 25;
+  var current = function() { return STATE.sessionEpoch === epoch && STATE.studentsDirectory === state && sequence === state.sequence; };
+  state.page = page;
+  state.loading = true;
+  state.error = '';
+  state.items = [];
+  drawStudentsDirectory();
+  return studentSearchRequest(state.query, page, pageSize).then(function(response) {
+    if (!current()) return;
+    var last = Math.max(1, Math.ceil(response.total / pageSize));
+    if (page > last) return loadStudentsDirectory(last, restorePager);
+    state.items = response.items;
+    state.total = response.total;
+    state.loaded = true;
+  }).catch(function(error) {
+    if (!current()) return;
+    state.error = error.status === 403 ? 'لا يملك حسابك صلاحية عرض دليل الطلاب.' : 'تعذر تحميل الطلاب. أعد المحاولة.';
+    state.loaded = true;
+  }).finally(function() {
+    if (!current()) return;
+    state.loading = false;
+    drawStudentsDirectory();
+    if (restorePager && STATE.activeView === 'students') {
+      var buttons = document.querySelectorAll('#studentDirectoryResults .directory-pagination button:not(:disabled)');
+      var nextFocus = document.querySelector('#' + restorePager + ':not(:disabled)') || buttons[0] || document.getElementById('directoryResultStatus');
+      if (nextFocus) nextFocus.focus();
+    }
+  });
+}
+
+function drawStudentsDirectory() {
+  var c = document.getElementById('studentDirectoryResults');
+  if (!c || STATE.activeView !== 'students') return;
+  var state = studentsDirectory();
+  c.setAttribute('aria-busy', String(state.loading));
+  if (state.loading) { c.innerHTML = '<p class="panel" role="status">جارٍ البحث عن الطلاب…</p>'; return; }
+  if (state.error) {
+    c.innerHTML = `<div class="panel"><p id="directoryResultStatus" role="alert" tabindex="-1">${safeText(state.error)}</p><button class="btn btn-secondary btn-sm" type="button" onclick="loadStudentsDirectory(studentsDirectory().page, 'directoryRetry')" id="directoryRetry">إعادة المحاولة</button></div>`;
+    return;
+  }
+  if (!state.items.length) {
+    c.innerHTML = `<p id="directoryResultStatus" tabindex="-1" class="panel" role="status">${state.query ? 'لا توجد نتائج مطابقة. جرّب اسماً آخر أو كود الطالب.' : 'لا يوجد طلاب متاحون ضمن نطاق حسابك.'}</p>`;
+    return;
+  }
+  var totalPages = Math.ceil(state.total / 25);
+  var n = function(value) { return value.toLocaleString('ar-EG'); };
+  c.innerHTML = `<div class="panel directory-table" style="padding:0;overflow:hidden">
+      <div class="table-wrapper" style="border:none"><table class="data-table" role="table">
+        <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">رقم الطالب</th><th scope="col" role="columnheader">اسم الطالب</th><th scope="col" role="columnheader">هاتف الطالب</th><th scope="col" role="columnheader">ولي الأمر (واتساب)</th><th scope="col" role="columnheader">المجموعات المسجلة</th><th scope="col" role="columnheader">إجراءات</th></tr></thead>
+        <tbody role="rowgroup">${state.items.map(renderStudentDirectoryRow).join('')}</tbody>
+      </table></div>
     </div>
-  `;
+    <div class="directory-pagination">
+      <span id="directoryResultStatus" role="status" tabindex="-1">${n(state.total)} إجمالي النتائج · صفحة ${n(state.page)} من ${n(totalPages)}</span>
+      <button class="btn btn-secondary btn-sm" type="button" id="directoryPrev" ${state.page <= 1 ? 'disabled' : ''} onclick="loadStudentsDirectory(studentsDirectory().page - 1, this.id)">السابق</button>
+      <button class="btn btn-secondary btn-sm" type="button" id="directoryNext" ${state.page >= totalPages ? 'disabled' : ''} onclick="loadStudentsDirectory(studentsDirectory().page + 1, this.id)">التالي</button>
+    </div>`;
+}
+
+function renderStudentDirectoryRow(student) {
+  var groups = (student.enrollments || []).map(function(enrollment) {
+    var group = STATE.groups.find(function(item) { return item.id === enrollment.groupId; });
+    return `<span class="badge badge-neutral">${safeText(group ? group.grade : '#' + enrollment.groupId)}</span>`;
+  }).join(' ');
+  var phone = whatsappNumber(student.parent);
+  var id = Number(student.id);
+  return `<tr role="row">
+    <td role="cell"><bdi dir="ltr">#${id}</bdi></td><td role="cell"><strong>${safeText(student.name)}</strong></td>
+    <td role="cell" data-label="هاتف الطالب"><bdi dir="ltr">${safeText(student.phone || '—')}</bdi></td>
+    <td role="cell" data-label="هاتف ولي الأمر">${phone ? `<a href="https://wa.me/${phone}" target="_blank" rel="noopener noreferrer" dir="ltr" style="color:var(--wa)">${safeText(student.parent)}</a>` : safeText(student.parent || '—')}</td>
+    <td role="cell">${groups || '<span style="color:var(--tx-dim)">غير مسجل بمجموعة</span>'}</td>
+    <td role="cell"><div style="display:flex;flex-wrap:wrap;gap:6px">
+      <button type="button" class="btn btn-secondary btn-sm" onclick="openStudentDrawer(${id})">الملف</button>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="editStudent(${id})">تعديل</button>
+      ${STATE.currentRole !== 'RECEPTIONIST' ? `<button type="button" class="btn btn-danger btn-sm" onclick="deleteStudent(${id})">حذف</button>` : ''}
+    </div></td>
+  </tr>`;
+}
+
+function whatsappNumber(value) {
+  var phone = String(value || '').replace(/[٠-٩۰-۹]/g, function(digit) { return String(digit.charCodeAt(0) & 15); }).replace(/[^0-9]/g, '');
+  if (phone.startsWith('00')) phone = phone.slice(2);
+  else if (phone.startsWith('0')) phone = '2' + phone;
+  return phone;
 }
 
 /* 3. TEACHERS VIEW */
@@ -2803,7 +2861,7 @@ function renderGroupsView(c) {
                   <td><strong style="font-family:var(--font-num);color:var(--ok)">${g.price} ج.م</strong></td>
                   <td>
                     <div style="display:flex;gap:6px">
-                      <button class="btn btn-secondary btn-sm" onclick="switchView('attendance')">تحضير</button>
+                      <button class="btn btn-secondary btn-sm" onclick="openAttendanceForGroup(${Number(g.id)})">فتح سجل الحضور</button>
                     </div>
                   </td>
                 </tr>
@@ -3847,19 +3905,22 @@ function enableMfaSubmit() {
 /* ==========================================================================
    STUDENT DETAIL SHEET & DRAWER
    ========================================================================== */
-function openStudentDrawer(studentId) {
-  var s = STATE.students.find(function(item) { return item.id === studentId; });
+function findListedStudent(id) {
+  return STATE.studentsDirectory?.items.find(function(student) { return student.id === id; }) || STATE.students.find(function(student) { return student.id === id; });
+}
+
+function openStudentDrawer(studentId, selectedStudent) {
+  var s = selectedStudent || findListedStudent(studentId);
   if (!s) return;
 
   var modal = document.getElementById('studentDetailModal');
   document.getElementById('sdmName').textContent = s.name;
 
-  var waParent = s.parent ? s.parent.replace(/[^0-9]/g, '') : '';
-  if (waParent.startsWith('0')) waParent = '2' + waParent;
+  var waParent = whatsappNumber(s.parent);
 
   var groupsHtml = (s.enrollments || []).map(function(e) {
     var g = STATE.groups.find(function(grp) { return grp.id === e.groupId; });
-    return g ? `<span class="badge badge-neutral" style="margin-left:4px">${g.grade} (${g.time})</span>` : '';
+    return `<span class="badge badge-neutral" style="margin-left:4px">${safeText(g ? g.grade + ' (' + g.time + ')' : '#' + e.groupId)}</span>`;
   }).join('') || 'لا توجد مجموعات';
 
   document.getElementById('sdmContent').innerHTML = `
@@ -3870,10 +3931,10 @@ function openStudentDrawer(studentId) {
         <span class="wallet-type">بطاقة الطالب الذكية</span>
       </div>
       <div class="wallet-body">
-        <div class="wallet-student-name">${s.name}</div>
+        <div class="wallet-student-name">${safeText(s.name)}</div>
         <div class="wallet-meta">
           <span>كود الطالب: #${s.id}</span>
-          <span>هاتف: ${s.phone || '-'}</span>
+          <span>هاتف: ${safeText(s.phone || '-')}</span>
         </div>
       </div>
       <div class="wallet-qr-wrap">
@@ -3884,12 +3945,12 @@ function openStudentDrawer(studentId) {
 
     <div style="font-size:13.5px;display:flex;flex-direction:column;gap:10px;margin-bottom:20px">
       <div>المجموعات المقيد بها: ${groupsHtml}</div>
-      <div>هاتف ولي الأمر: <strong>${s.parent || '-'}</strong></div>
+      <div>هاتف ولي الأمر: <strong>${safeText(s.parent || '-')}</strong></div>
     </div>
 
-    ${s.parent ? `
+    ${waParent ? `
       <div style="display:flex;gap:8px">
-        <a href="https://wa.me/${waParent}?text=${encodeURIComponent('أهلاً بحضرتك، من سنتر أجيال بخصوص الطالب ' + s.name)}" target="_blank" class="btn btn-secondary btn-block" style="color:var(--wa)">
+        <a href="https://wa.me/${waParent}?text=${encodeURIComponent('أهلاً بحضرتك، من سنتر أجيال بخصوص الطالب ' + s.name)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-block" style="color:var(--wa)">
           مراسلة ولي الأمر على الواتساب
         </a>
       </div>
@@ -3914,7 +3975,7 @@ function openStudentModal() {
     return `
       <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer">
         <input type="checkbox" name="groups" value="${g.id}">
-        <span><strong>${g.grade}</strong> - ${g.days} (${g.time})</span>
+        <span><strong>${safeText(g.grade)}</strong> - ${safeText(g.days)} (${safeText(g.time)})</span>
       </label>
     `;
   }).join('');
@@ -3923,7 +3984,7 @@ function openStudentModal() {
 }
 
 function editStudent(id) {
-  var s = STATE.students.find(function(item) { return item.id === id; });
+  var s = findListedStudent(id);
   if (!s) return;
 
   document.getElementById('sfmTitle').textContent = 'تعديل بيانات الطالب #' + id;
@@ -3939,7 +4000,7 @@ function editStudent(id) {
     return `
       <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer">
         <input type="checkbox" name="groups" value="${g.id}" ${checked}>
-        <span><strong>${g.grade}</strong> - ${g.days} (${g.time})</span>
+        <span><strong>${safeText(g.grade)}</strong> - ${safeText(g.days)} (${safeText(g.time)})</span>
       </label>
     `;
   }).join('');
@@ -3992,92 +4053,119 @@ function deleteStudent(id) {
 /* ==========================================================================
    SPOTLIGHT COMMAND PALETTE
    ========================================================================== */
+var COMMAND_SEARCH = { sequence: 0, timer: null };
+
 function openCommandPalette() {
-  var b = document.getElementById('commandPaletteBackdrop');
-  b.classList.add('open');
+  var dialog = document.getElementById('commandPalette');
+  if (!STATE.currentUser || !document.getElementById('roleGate').hidden || document.querySelector('dialog[open]')) return false;
   var input = document.getElementById('commandPaletteInput');
   input.value = '';
+  dialog.showModal();
   input.focus();
   handleCommandSearch('');
+  return true;
 }
 
-function closeCommandPalette(e) {
-  document.getElementById('commandPaletteBackdrop').classList.remove('open');
-}
-
-document.addEventListener('keydown', function(e) {
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-    e.preventDefault();
-    openCommandPalette();
+function closeCommandPalette() {
+  clearTimeout(COMMAND_SEARCH.timer);
+  COMMAND_SEARCH.sequence++;
+  var dialog = document.getElementById('commandPalette');
+  if (dialog.open) {
+    dialog.close();
+    document.getElementById('quickSearchBtn').focus();
   }
-  if (e.key === 'Escape') {
-    closeCommandPalette();
+  document.getElementById('commandPaletteInput').value = '';
+  document.getElementById('commandPaletteResults').replaceChildren();
+  document.getElementById('commandPaletteStatus').textContent = '';
+}
+
+document.addEventListener('keydown', function(event) {
+  if (event.defaultPrevented || event.isComposing) return;
+  var dialog = document.getElementById('commandPalette');
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+    if (dialog.open) { event.preventDefault(); document.getElementById('commandPaletteInput').focus(); }
+    else if (openCommandPalette()) event.preventDefault();
+    return;
+  }
+  if (!dialog.open) return;
+  if (event.key === 'Escape') { event.preventDefault(); closeCommandPalette(); return; }
+  var input = document.getElementById('commandPaletteInput');
+  var items = Array.from(dialog.querySelectorAll('.command-result-item'));
+  if (!items.length || (event.target !== input && !items.includes(event.target))) return;
+  var index = items.indexOf(event.target);
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    if (event.key === 'ArrowDown') (items[index + 1] || input).focus();
+    else (index < 0 ? items[items.length - 1] : items[index - 1] || input).focus();
+  } else if (event.key === 'Enter' && event.target === input) {
+    event.preventDefault();
+    if (dialog.dataset.waiting !== 'true') items[0].click();
   }
 });
 
-function handleCommandSearch(query) {
-  var q = (query || '').toLowerCase().trim();
-  var res = document.getElementById('commandPaletteResults');
-  var items = [];
-
-  ALL_TABS.forEach(function(tab) {
-    if (!q || tab.title.toLowerCase().indexOf(q) > -1) {
-      items.push({
-        title: 'الانتقال إلى: ' + tab.title,
-        badge: 'صفحة',
-        action: function() { closeCommandPalette(); switchView(tab.id); }
-      });
-    }
+function handleCommandSearch(value) {
+  var dialog = document.getElementById('commandPalette');
+  if (!dialog.open) return;
+  var query = value.trim(), q = query.toLowerCase(), epoch = STATE.sessionEpoch;
+  var sequence = ++COMMAND_SEARCH.sequence;
+  clearTimeout(COMMAND_SEARCH.timer);
+  var pages = navigationTabsForRole(STATE.currentRole).filter(function(tab) { return !q || tab.title.toLowerCase().includes(q); }).map(function(tab) {
+    return { key: tab.id, title: tab.title, badge: 'صفحة', action: function() { switchView(tab.id); document.getElementById('appMain').focus(); } };
   });
-
-  STATE.students.forEach(function(s) {
-    if (!q || s.name.toLowerCase().indexOf(q) > -1 || (s.phone || '').indexOf(q) > -1) {
-      items.push({
-        title: s.name + ' (طالب #' + s.id + ')',
-        badge: 'طالب',
-        action: function() { closeCommandPalette(); openStudentDrawer(s.id); }
+  var actions = [];
+  if (!q) {
+    if (canNavigate('students') && !STATE.centerLoading) actions.push({ key: 'add', title: 'إضافة طالب جديد', badge: 'إجراء', action: openStudentModal });
+    if (canNavigate('kiosk')) actions.push({ key: 'scan', title: 'فتح كشك الاستقبال', badge: 'إجراء', action: function() { switchView('kiosk'); } });
+  }
+  var lookup = q.length >= 2 && canNavigate('students');
+  dialog.dataset.waiting = String(lookup);
+  drawCommandSearch(actions.concat(pages), lookup ? 'جارٍ البحث في دليل الطلاب…' : '');
+  if (!lookup) return;
+  var current = function() { return dialog.open && STATE.sessionEpoch === epoch && COMMAND_SEARCH.sequence === sequence; };
+  COMMAND_SEARCH.timer = setTimeout(function() {
+    if (!current()) return;
+    studentSearchRequest(query, 1, 8).then(function(response) {
+      if (!current()) return;
+      dialog.dataset.waiting = 'false';
+      var students = response.items.map(function(student) {
+        return { key: 'student-' + student.id, title: student.name + ' · #' + student.id, badge: 'طالب', action: function() { openStudentDrawer(student.id, student); } };
       });
-    }
-  });
-
-  if (!q || 'إضافة طالب جديد'.indexOf(q) > -1) {
-    items.push({
-      title: 'إضافة طالب جديد',
-      badge: 'إجراء سريع',
-      action: function() { closeCommandPalette(); openStudentModal(); }
+      if (response.total > students.length) students.push({ key: 'all-students', title: 'عرض كل النتائج في دليل الطلاب', badge: 'صفحة', action: function() {
+        var state = studentsDirectory();
+        state.sequence++;
+        Object.assign(state, { query: query, page: 1, items: [], total: 0, loaded: false, loading: false, error: '' });
+        switchView('students');
+        document.getElementById('studentDirectoryQuery')?.focus();
+      } });
+      drawCommandSearch(pages.concat(students), '');
+    }).catch(function() {
+      if (!current()) return;
+      dialog.dataset.waiting = 'false';
+      drawCommandSearch(pages, 'تعذر البحث عن الطلاب. أعد المحاولة من دليل الطلاب.');
     });
-  }
-  if (!q || 'كشك المسح السريع بالباركود'.indexOf(q) > -1) {
-    items.push({
-      title: 'فتح كشك المسح السريع بالباركود',
-      badge: 'استقبال',
-      action: function() { closeCommandPalette(); switchView('kiosk'); }
-    });
-  }
-  if (!q || 'تصدير إكسل'.indexOf(q) > -1) {
-    items.push({
-      title: 'تصدير بيانات السنتر إلى Excel',
-      badge: 'بيانات',
-      action: function() { closeCommandPalette(); exportExcel(); }
-    });
-  }
-
-  res.innerHTML = items.slice(0, 10).map(function(item, idx) {
-    return `
-      <button class="command-result-item" onclick="execCommandAction(${idx})">
-        <span>${item.title}</span>
-        <span class="badge badge-neutral">${item.badge}</span>
-      </button>
-    `;
-  }).join('');
-
-  window._cmdItems = items;
+  }, 300);
 }
 
-function execCommandAction(idx) {
-  if (window._cmdItems && window._cmdItems[idx]) {
-    window._cmdItems[idx].action();
-  }
+function drawCommandSearch(items, message) {
+  var results = document.getElementById('commandPaletteResults');
+  var focusedResult = results.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+  var buttons = items.map(function(item) {
+    var button = document.createElement('button');
+    button.className = 'command-result-item';
+    button.type = 'button';
+    button.dataset.key = item.key;
+    var title = document.createElement('span');
+    title.textContent = item.title;
+    var badge = document.createElement('span');
+    badge.className = 'badge badge-neutral';
+    badge.textContent = item.badge;
+    button.append(title, badge);
+    button.addEventListener('click', function() { closeCommandPalette(); item.action(); });
+    return button;
+  });
+  results.replaceChildren.apply(results, buttons);
+  if (focusedResult) (buttons.find(function(button) { return button.dataset.key === focusedResult; }) || document.getElementById('commandPaletteInput')).focus();
+  document.getElementById('commandPaletteStatus').textContent = message || (items.length ? items.length.toLocaleString('ar-EG') + ' نتائج معروضة' : 'لا توجد نتائج مطابقة.');
 }
 
 /* ==========================================================================
