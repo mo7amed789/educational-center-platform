@@ -3455,7 +3455,7 @@ function renderTeacherPortalView(c) {
   c.innerHTML = `
     <div class="view-header">
       <div class="view-title-group">
-        <h1>بوابة المدرس: ${STATE.currentUser ? STATE.currentUser.name : teacher.name}</h1>
+        <h1>بوابة المدرس: ${safeText(STATE.currentUser ? STATE.currentUser.name : teacher.name)}</h1>
         <p>جدول حصصك الأسبوعية، إحصائيات الحضور وأسماء الغائبين في مجموعاتك</p>
       </div>
     </div>
@@ -3484,12 +3484,12 @@ function renderTeacherPortalView(c) {
             </tr>
           </thead>
           <tbody>
-            ${STATE.groups.slice(0, 4).map(function(g) {
+            ${STATE.groups.map(function(g) {
               return `
                 <tr>
-                  <td><strong>${g.grade}</strong></td>
-                  <td>${g.days}</td>
-                  <td><span style="font-family:var(--font-num)">${g.time}</span></td>
+                  <td><strong>${safeText(g.grade)}</strong></td>
+                  <td>${safeText(g.days)}</td>
+                  <td><span style="font-family:var(--font-num)">${safeText(g.time)}</span></td>
                   <td><button class="btn btn-sm btn-success" onclick="switchView('attendance')">متابعة الحضور والغياب</button></td>
                 </tr>
               `;
