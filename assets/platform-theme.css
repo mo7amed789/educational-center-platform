@@ -20,7 +20,7 @@
 }
 [data-theme="dark"] {
   color-scheme: dark;
-  --font-sans: 'IBM Plex Sans Arabic', 'Cairo', system-ui, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'SF Arabic', 'Inter', 'IBM Plex Sans Arabic', 'Segoe UI', system-ui, sans-serif;
   --bg-base: #17171e; --bg-surface: #25252f; --bg-surface-elevated: #30303b;
   --bg-surface-hover: #393946; --bg-glass: #17171e; --bg-glass-subtle: #30303b;
   --border: #454553; --border-hover: #85819b; --border-focus: #b7caff;
