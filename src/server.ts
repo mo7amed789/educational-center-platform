@@ -241,8 +241,13 @@ export function buildApp() {
         return { summary: { ...summary, subscriptions: validated.length }, sheets: workbook.worksheets.map((sheet) => sheet.name) };
       });
       return result;
-    } catch {
-      return reply.code(422).send({ error: 'INVALID_EXCEL_DATA', message: 'راجع أسماء الأوراق والأعمدة المطلوبة' });
+    } catch (error) {
+      // Say what is wrong without echoing file content: a known reason or the first invalid field path.
+      const reason = error instanceof Error && error.message === 'INVALID_ENROLLMENT' ? 'ENROLLMENT_NOT_FOUND'
+        : error instanceof z.ZodError ? `INVALID_FIELD:${error.issues[0]?.path.join('.') || 'row'}` : 'UNKNOWN';
+      const detail = reason === 'ENROLLMENT_NOT_FOUND' ? 'ورقة الاشتراكات تحتوي طالباً غير مسجل في المجموعة المذكورة. سجّل الطالب في المجموعة أولاً.'
+        : reason.startsWith('INVALID_FIELD:') ? 'بيانات غير صحيحة في الحقل: ' + reason.slice(14) + '. راجع الأعمدة والتواريخ والأرقام.' : 'راجع أسماء الأوراق والأعمدة المطلوبة';
+      return reply.code(422).send({ error: 'INVALID_EXCEL_DATA', reason, message: detail });
     }
   });
 
