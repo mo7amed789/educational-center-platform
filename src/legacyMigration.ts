@@ -16,6 +16,9 @@ function daysToText(days: string[] | string | undefined): string {
   return Array.isArray(days) ? days.join(',') : String(days ?? '');
 }
 
+// Old workbooks use p/a/l/e; the rest of the platform (reports, scan, summaries) reads full status words.
+const CANONICAL_STATUS = { p: 'PRESENT', a: 'ABSENT', l: 'LATE', e: 'EXCUSED' } as const;
+
 export async function migrateLegacyData(input: unknown, centerId: string, transaction?: Prisma.TransactionClient) {
   const data = legacySchema.parse(input);
   const summary = { teachers: 0, groups: 0, students: 0, enrollments: 0, attendance: 0, payments: 0, skipped: [] as string[] };
@@ -47,7 +50,7 @@ export async function migrateLegacyData(input: unknown, centerId: string, transa
       for (const [studentPart, status] of Object.entries(record)) {
         const studentId = Number(studentPart);
         if (!studentIds.has(studentId)) { summary.skipped.push(`attendance:${key}:${studentPart}`); continue; }
-        await tx.attendance.upsert({ where: { studentId_groupId_date: { studentId, groupId, date } }, update: { status }, create: { studentId, groupId, date, status } });
+        await tx.attendance.upsert({ where: { studentId_groupId_date: { studentId, groupId, date } }, update: { status: CANONICAL_STATUS[status] }, create: { studentId, groupId, date, status: CANONICAL_STATUS[status] } });
         summary.attendance++;
       }
     }
