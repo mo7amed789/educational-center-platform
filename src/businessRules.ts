@@ -29,3 +29,8 @@ export function effectiveSubscriptionStatus(status: string, dueOn: string, today
 export function scanAttendanceStatus(existing?: string | null): 'PRESENT' | 'LATE' {
   return existing === 'LATE' ? 'LATE' : 'PRESENT';
 }
+
+/** Old workbooks stored p/a/l/e (any case). Returns the full status word, or null when it is not a legacy value. */
+export function legacyStatusWord(value: string): 'PRESENT' | 'ABSENT' | 'LATE' | 'EXCUSED' | null {
+  return ({ p: 'PRESENT', a: 'ABSENT', l: 'LATE', e: 'EXCUSED' } as const)[value.trim().toLowerCase() as 'p'] ?? null;
+}

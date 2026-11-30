@@ -232,13 +232,17 @@ export function buildApp() {
         const summary = await migrateLegacyData(data, user.centerId!, tx);
         const subscriptions = sheetRows(['subscriptions', 'الاشتراكات']).map((row) => ({ studentId: numberValue(row, ['studentId', 'رقم الطالب']), groupId: numberValue(row, ['groupId', 'رقم المجموعة']), month: textValue(row, ['month', 'الشهر']), amount: numberValue(row, ['amount', 'المبلغ']), discount: numberValue(row, ['discount', 'الخصم']), dueOn: textValue(row, ['dueOn', 'dueDate', 'تاريخ الاستحقاق']), status: textValue(row, ['status', 'الحالة']) || 'pending' }));
         const validated = z.array(z.object({ studentId: z.number().int().positive(), groupId: z.number().int().positive(), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), amount: z.number().int().nonnegative(), discount: z.number().int().nonnegative(), dueOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), status: z.enum(['paid', 'partial', 'pending', 'overdue']) }).refine((row) => row.discount <= row.amount)).parse(subscriptions);
+        let keptPaid = 0;
         for (const item of validated) {
           const enrolled = await tx.enrollment.findFirst({ where: { studentId: item.studentId, groupId: item.groupId, student: { centerId: user.centerId! }, group: { centerId: user.centerId! } } });
           if (!enrolled) throw new Error('INVALID_ENROLLMENT');
+          // A re-imported old sheet must not turn a fee that is already paid back into pending/overdue.
+          const current = await tx.subscription.findUnique({ where: { studentId_groupId_month: { studentId: item.studentId, groupId: item.groupId, month: item.month } }, select: { status: true } });
+          if (current?.status === 'paid' && item.status !== 'paid') { keptPaid++; continue; }
           await tx.subscription.upsert({ where: { studentId_groupId_month: { studentId: item.studentId, groupId: item.groupId, month: item.month } }, update: item, create: item });
         }
         await tx.auditLog.create({ data: { centerId: user.centerId, userId: user.id, action: 'excel.import', entity: 'Workbook', metadata: JSON.stringify({ filename: upload.filename, subscriptions: validated.length, summary }) } });
-        return { summary: { ...summary, subscriptions: validated.length }, sheets: workbook.worksheets.map((sheet) => sheet.name) };
+        return { summary: { ...summary, subscriptions: validated.length - keptPaid, keptPaidFees: keptPaid }, sheets: workbook.worksheets.map((sheet) => sheet.name) };
       });
       return result;
     } catch (error) {
@@ -333,8 +337,12 @@ export function buildApp() {
       if (!financialVisible) return operational;
       const subscriptions = await tx.subscription.groupBy({ by: ['status'], where: { student: { centerId: user.centerId! }, group: assignedGroupScope(user), month }, orderBy: { status: 'asc' }, _count: { _all: true } });
       const revenue = await tx.subscription.aggregate({ where: { student: { centerId: user.centerId! }, group: assignedGroupScope(user), month, status: { in: ['paid', 'partial'] } }, _sum: { amount: true, discount: true } });
+      // Paid fees with no payment record (for example from an Excel import) are reported, never invented as payments.
+      const paidFees = await tx.subscription.findMany({ where: { student: { centerId: user.centerId! }, group: assignedGroupScope(user), month, status: 'paid' }, select: { studentId: true, groupId: true } });
+      const recorded = new Set((await tx.payment.findMany({ where: { student: { centerId: user.centerId! }, group: assignedGroupScope(user), month }, select: { studentId: true, groupId: true } })).map((row) => `${row.studentId}|${row.groupId}`));
+      const unrecordedPaid = paidFees.filter((row) => !recorded.has(`${row.studentId}|${row.groupId}`)).length;
       const collected = await tx.payment.aggregate({ where: { student: { centerId: user.centerId! }, group: assignedGroupScope(user), month }, _sum: { amount: true } });
-      return { ...operational, collected: collected._sum.amount || 0, subscriptions: countRows(subscriptions), financialBasis: 'subscription_status_totals', revenue: { amount: revenue._sum.amount || 0, discount: revenue._sum.discount || 0 } };
+      return { ...operational, collected: collected._sum.amount || 0, unrecordedPaid, subscriptions: countRows(subscriptions), financialBasis: 'subscription_status_totals', revenue: { amount: revenue._sum.amount || 0, discount: revenue._sum.discount || 0 } };
     });
   });
 
