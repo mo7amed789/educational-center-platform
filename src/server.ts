@@ -514,16 +514,18 @@ export function buildApp() {
 
     const deleted = await prisma.$transaction(async (tx) => {
       if (!(await tx.student.findFirst({ where: { id: params.id, AND: studentScope(user) }, select: { id: true } }))) throw new Error('STUDENT_SCOPE_CHANGED');
-      if (await tx.gradeCorrection.count({ where: { gradeRecord: { studentId: params.id } } })) return false;
+      if (await tx.gradeCorrection.count({ where: { gradeRecord: { studentId: params.id } } })) return 'GRADES' as const;
+      // Owner rule (Nov 30): never delete a student's payment history along with the student.
+      if (await tx.payment.count({ where: { studentId: params.id } })) return 'PAYMENTS' as const;
       await tx.enrollment.deleteMany({ where: { studentId: params.id } });
       await tx.attendance.deleteMany({ where: { studentId: params.id } });
       await tx.subscription.deleteMany({ where: { studentId: params.id } });
-      await tx.payment.deleteMany({ where: { studentId: params.id } });
       await tx.studentGuardian.deleteMany({ where: { studentId: params.id } });
       await tx.student.delete({ where: { id: params.id, ...branchScope(user) } });
       return true;
     });
-    if (!deleted) return reply.code(409).send({ error: 'STUDENT_HAS_GRADE_HISTORY' });
+    if (deleted === 'PAYMENTS') return reply.code(409).send({ error: 'STUDENT_HAS_PAYMENTS' });
+    if (deleted !== true) return reply.code(409).send({ error: 'STUDENT_HAS_GRADE_HISTORY' });
 
     await prisma.auditLog.create({
       data: { centerId: user.centerId, userId: user.id, action: 'students.delete', entity: 'Student', entityId: String(params.id) },
