@@ -3,11 +3,12 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { buildApp } from '../src/server.js';
 import { prisma } from '../src/prisma.js';
+import { centerMonth } from '../src/businessRules.js';
 
 describe('finance permission boundaries on non-finance workflows', () => {
   // Helpers these view slices call but that live elsewhere in the page script.
   const pageStubs = "var localReportDate = function() { return '2026-11-29'; }; var canNavigate = function() { return true; }; var closeCommandPalette = function() {};";
-  const app = buildApp(); const id = 960001; const month = new Date().toISOString().slice(0, 7);
+  const app = buildApp(); const id = 960001; const month = centerMonth();
   let center: string; const cookies: Record<string, string> = {}, users: Record<string, string> = {};
   beforeAll(async () => {
     center = (await prisma.center.create({ data: { slug: 'finance-visibility', name: 'Finance visibility fixtures' } })).id;
