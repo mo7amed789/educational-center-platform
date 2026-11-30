@@ -2783,6 +2783,7 @@ function renderGroupsView(c) {
               <th>المعلم</th>
               <th>الأيام</th>
               <th>الميعاد</th>
+              <th>القاعة / المعمل</th>
               <th>سعر الاشتراك</th>
               <th>إجراءات</th>
             </tr>
@@ -2798,6 +2799,7 @@ function renderGroupsView(c) {
                   <td>${teacher ? teacher.name : '-'}</td>
                   <td>${daysText}</td>
                   <td><span style="font-family:var(--font-num)">${g.time}</span></td>
+                  <td>${groupRoomName(g) || 'غير محددة'}</td>
                   <td><strong style="font-family:var(--font-num);color:var(--ok)">${g.price} ج.م</strong></td>
                   <td>
                     <div style="display:flex;gap:6px">
@@ -2815,39 +2817,128 @@ function renderGroupsView(c) {
 }
 
 /* 5. SCHEDULE VIEW */
+/* Converts a time label (e.g. "3:00 م") into minutes since midnight so the
+   weekly grid can be ordered by the actual session time, not by grade. */
+function scheduleTimeToMinutes(value) {
+  var text = String(value == null ? '' : value).replace(/[\u0660-\u0669]/g, function(digit) {
+    return String(digit.charCodeAt(0) - 0x0660);
+  });
+  var match = text.match(/(\d{1,2})(?:\s*[:.]\s*(\d{1,2}))?/);
+  if (!match) return Number.MAX_SAFE_INTEGER;
+  var hours = parseInt(match[1], 10);
+  var minutes = match[2] ? parseInt(match[2], 10) : 0;
+  var isPm = text.indexOf('م') > -1 && text.indexOf('ص') === -1;
+  var isAm = text.indexOf('ص') > -1;
+  if (isPm && hours < 12) hours += 12;
+  if (isAm && hours === 12) hours = 0;
+  if (hours > 23 || minutes > 59) return Number.MAX_SAFE_INTEGER;
+  return (hours * 60) + minutes;
+}
+
+/* Finds the schedule slot of a group for a given weekday. */
+function groupDaySlot(group, day) {
+  var rows = group && Array.isArray(group.schedules) ? group.schedules : [];
+  if (!rows.length) return null;
+  var matches = day ? rows.filter(function(row) { return String(row.dayOfWeek || '') === String(day); }) : [];
+  if (!matches.length) matches = rows;
+  var exact = matches.filter(function(row) { return String(row.startsAt || '') === String(group.time || ''); });
+  return exact.length ? exact[0] : matches[0];
+}
+
+/* Resolves the room (lab / classroom) name of a schedule slot. */
+function slotRoomName(slot) {
+  if (!slot) return '';
+  var room = STATE.classrooms.find(function(classroom) { return classroom.id === slot.classroomId; });
+  return room ? String(room.name || '') : '';
+}
+
+/* Room name of a group (used by the groups table, which has no weekday column). */
+function groupRoomName(group, day) {
+  return slotRoomName(groupDaySlot(group, day));
+}
+
+/* Half-open [start, end) range of a schedule entry, in minutes.
+   Mirrors src/scheduleConflicts.ts: a missing/short end time is lengthened so two
+   lessons starting at the same minute still collide. */
+function scheduleEntryRange(entry) {
+  var start = scheduleTimeToMinutes(entry.time);
+  if (start === null || start === Number.MAX_SAFE_INTEGER) return null;
+  var end = scheduleTimeToMinutes(entry.endsAt);
+  if (end === null || end === Number.MAX_SAFE_INTEGER || end <= start) end = start + 45;
+  return { start: start, end: end };
+}
+
+/* Other entries of the same weekday that book the same room while this one runs. */
+function scheduleConflictPeers(entry, entries) {
+  var mine = scheduleEntryRange(entry);
+  if (!mine || !entry.classroomId) return [];
+  return entries.filter(function(other) {
+    if (other === entry) return false;
+    if (other.classroomId !== entry.classroomId) return false;
+    if (other.group.id === entry.group.id) return false;
+    var theirs = scheduleEntryRange(other);
+    return !!theirs && mine.start < theirs.end && theirs.start < mine.end;
+  });
+}
+
 function renderScheduleView(c) {
   var days = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'];
+  var week = days.map(function(day) {
+    var entries = STATE.groups.filter(function(g) {
+      var str = Array.isArray(g.days) ? g.days.join(' ') : String(g.days);
+      return str.indexOf(day) > -1;
+    }).map(function(g, index) {
+      var slot = groupDaySlot(g, day);
+      var time = slot && slot.startsAt ? String(slot.startsAt) : String(g.time || '');
+      return { group: g, time: time, endsAt: slot ? slot.endsAt : null, classroomId: slot ? slot.classroomId : null, room: slotRoomName(slot), index: index, minutes: scheduleTimeToMinutes(time) };
+    }).sort(function(a, b) {
+      if (a.minutes !== b.minutes) return a.minutes - b.minutes;
+      return a.index - b.index;
+    });
+    entries.forEach(function(entry) { entry.peers = scheduleConflictPeers(entry, entries); });
+    return { day: day, entries: entries };
+  });
+  var conflictCount = week.reduce(function(total, bucket) {
+    return total + bucket.entries.filter(function(entry) { return entry.peers.length > 0; }).length;
+  }, 0);
+
   c.innerHTML = `
     <div class="view-header">
       <div class="view-title-group">
         <h1>جدول الحصص الأسبوعي التفاعلي</h1>
         <p>توزيع المجموعات حسب أيام الأسبوع والقاعات ومتابعة الحصص النشطة</p>
       </div>
+      ${conflictCount > 0 ? `<span class="badge" style="background:rgba(239,68,68,.15);color:#ef4444" title="قاعة واحدة محجوزة لأكثر من مجموعة في نفس الميعاد">⚠ ${conflictCount} حصة متعارضة في القاعات</span>` : '<span class="badge badge-success">✓ لا يوجد تعارض في القاعات</span>'}
     </div>
 
     <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:16px">
-      ${days.map(function(day) {
-        var dayGroups = STATE.groups.filter(function(g) {
-          var str = Array.isArray(g.days) ? g.days.join(' ') : String(g.days);
-          return str.indexOf(day) > -1;
-        });
+      ${week.map(function(bucket) {
+        var day = bucket.day;
+        var dayGroups = bucket.entries;
+        var dayConflicts = dayGroups.filter(function(entry) { return entry.peers.length > 0; }).length;
 
         return `
           <div class="panel" style="padding:16px;margin-bottom:0">
             <div style="font-size:15px;font-weight:700;border-bottom:2px solid var(--pr);padding-bottom:8px;margin-bottom:12px;color:var(--tx)">
-              📅 ${day} <span style="font-size:12px;color:var(--tx-dim);font-weight:400">(${dayGroups.length} حصص)</span>
+              📅 ${day} <span style="font-size:12px;color:var(--tx-dim);font-weight:400">(${dayGroups.length} حصص${dayConflicts ? ' · ' + dayConflicts + ' تعارض' : ''})</span>
             </div>
             <div style="display:flex;flex-direction:column;gap:10px">
               ${dayGroups.length === 0 ? '<div style="font-size:12px;color:var(--tx-dim);padding:12px 0">لا توجد حصص بهذا اليوم</div>' : ''}
-              ${dayGroups.map(function(g) {
+              ${dayGroups.map(function(entry) {
+                var g = entry.group;
                 var teacher = STATE.teachers.find(function(t) { return t.id === g.t; });
+                var room = entry.room;
+                var peers = entry.peers;
+                var peerLabel = peers.map(function(peer) { return '#' + peer.group.id + ' ' + peer.group.grade; }).join('، ');
                 return `
-                  <div style="background:var(--bg-surface-elevated);border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px">
+                  <div style="background:var(--bg-surface-elevated);border:1px solid ${peers.length ? '#ef4444' : 'var(--border)'};border-radius:var(--radius-sm);padding:12px">
                     <div style="font-weight:700;font-size:13px;margin-bottom:2px">${g.grade}</div>
                     <div style="font-size:11.5px;color:var(--tx-muted);margin-bottom:6px">${teacher ? teacher.name : ''}</div>
-                    <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px">
-                      <span class="badge badge-neutral" style="font-family:var(--font-num)">⏰ ${g.time}</span>
+                    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:11px">
+                      <span class="badge badge-neutral" style="font-family:var(--font-num)">⏰ ${entry.time}</span>
+                      <span class="badge badge-neutral" title="القاعة / المعمل">🏫 ${room || 'غير محددة'}</span>
                       <span class="badge badge-success">${g.price} ج.م</span>
+                      ${peers.length ? `<span class="badge" style="background:rgba(239,68,68,.15);color:#ef4444" title="نفس القاعة في نفس الميعاد مع: ${peerLabel}">⚠ تعارض بالقاعة</span>` : ''}
                     </div>
                   </div>
                 `;

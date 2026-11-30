@@ -65,10 +65,12 @@ for (let index = 0; index < courseNames.length; index += 1) {
   courses.push(course.id);
 }
 const classrooms: string[] = [];
+const classroomsByBranch = new Map<string, string[]>();
 for (let index = 0; index < 8; index += 1) {
   const branchId = index % 2 === 0 ? mainBranch.id : secondBranch.id;
   const room = await prisma.classroom.upsert({ where: { centerId_name: { centerId: center.id, name: `قاعة ${index + 1}` } }, update: { branchId, capacity: 24 + (index % 4) * 6 }, create: { centerId: center.id, branchId, name: `قاعة ${index + 1}`, capacity: 24 + (index % 4) * 6 } });
   classrooms.push(room.id);
+  classroomsByBranch.set(branchId, [...(classroomsByBranch.get(branchId) || []), room.id]);
 }
 const groups: Array<{ id: number; teacherId: number; branchId: string; price: number }> = [];
 
@@ -85,13 +87,58 @@ for (let index = 0; index < 40; index += 1) {
 }
 
 const weekDays = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'];
+
+// A room may host only one lesson per time slot. Instead of reusing
+// classrooms[index % 8] (which booked the same lab for several groups at once),
+// every slot asks the allocator for a free room inside the group's own branch.
+const minutesOf = (label: string): number => {
+  const match = label.match(/(\d{1,2})\s*[:.]\s*(\d{1,2})\s*(ص|م)?/);
+  if (!match) throw new Error(`unparsable time label: ${label}`);
+  let hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (match[3] === 'م' && hours < 12) hours += 12;
+  if (match[3] === 'ص' && hours === 12) hours = 0;
+  return hours * 60 + minutes;
+};
+const labelOf = (totalMinutes: number): string => {
+  const hours24 = Math.floor(totalMinutes / 60) % 24;
+  const minutes = totalMinutes % 60;
+  const suffix = hours24 >= 12 ? 'م' : 'ص';
+  const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
+  return `${hours12}:${String(minutes).padStart(2, '0')} ${suffix}`;
+};
+const roomOccupancy = new Map<string, Array<{ dayOfWeek: string; startsAt: string; endsAt: string | null; roomId: string }>>();
+const reserveRoom = (branchId: string, dayOfWeek: string, startsAt: string, endsAt: string): string => {
+  const candidates = classroomsByBranch.get(branchId) || classrooms;
+  const start = minutesOf(startsAt);
+  const end = Math.max(minutesOf(endsAt), start + 90);
+  for (const roomId of candidates) {
+    const key = `${dayOfWeek}|${roomId}`;
+    const booked = roomOccupancy.get(key) || [];
+    const clashes = booked.some((slot) => {
+      const bookedStart = minutesOf(slot.startsAt);
+      const bookedEnd = slot.endsAt ? Math.max(minutesOf(slot.endsAt), bookedStart + 90) : bookedStart + 90;
+      return start < bookedEnd && bookedStart < end;
+    });
+    if (clashes) continue;
+    booked.push({ dayOfWeek, startsAt, endsAt, roomId });
+    roomOccupancy.set(key, booked);
+    return roomId;
+  }
+  throw new Error(`no free room for branch ${branchId} on ${dayOfWeek} at ${startsAt}`);
+};
+
 for (let index = 0; index < groups.length; index += 1) {
   const group = groups[index];
   const firstDay = weekDays[index % weekDays.length];
   const secondDay = weekDays[(index + 3) % weekDays.length];
+  const firstStart = times[index % times.length];
+  const secondStart = times[(index + 1) % times.length];
+  const firstEnd = labelOf(Math.max(minutesOf(times[(index + 1) % times.length]), minutesOf(firstStart) + 90));
+  const secondEnd = labelOf(Math.max(minutesOf(times[(index + 2) % times.length]), minutesOf(secondStart) + 90));
   const scheduleRows = [
-    { dayOfWeek: firstDay, startsAt: times[index % times.length], endsAt: times[(index + 1) % times.length], classroomId: classrooms[index % classrooms.length] },
-    { dayOfWeek: secondDay, startsAt: times[(index + 1) % times.length], endsAt: times[(index + 2) % times.length], classroomId: classrooms[(index + 1) % classrooms.length] },
+    { dayOfWeek: firstDay, startsAt: firstStart, endsAt: firstEnd, classroomId: reserveRoom(group.branchId, firstDay, firstStart, firstEnd) },
+    { dayOfWeek: secondDay, startsAt: secondStart, endsAt: secondEnd, classroomId: reserveRoom(group.branchId, secondDay, secondStart, secondEnd) },
   ];
   for (const row of scheduleRows) {
     const schedule = await prisma.schedule.upsert({ where: { groupId_dayOfWeek_startsAt: { groupId: group.id, dayOfWeek: row.dayOfWeek, startsAt: row.startsAt } }, update: { endsAt: row.endsAt, classroomId: row.classroomId }, create: { groupId: group.id, dayOfWeek: row.dayOfWeek, startsAt: row.startsAt, endsAt: row.endsAt, classroomId: row.classroomId } });

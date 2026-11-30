@@ -11,6 +11,7 @@
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
+    "db:fix-rooms": "tsx --env-file-if-exists=.env scripts/fix-room-conflicts.ts",
     "start:managed": "node --env-file-if-exists=.env scripts/managed-start.mjs"
   },
   "dependencies": {
