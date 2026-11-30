@@ -167,14 +167,19 @@ describe('Server & Endpoints test suite', () => {
     expect(payData.subscription.status).toBe('paid');
     expect(payData.receiptNumber).toBeDefined();
 
-    // 5. Delete the student
+    // 5. Delete the student (blocked while payments exist)
     const delRes = await app.inject({
       method: 'DELETE',
       url: `/api/students/${newStudent.id}`,
       headers: { cookie },
     });
-    expect(delRes.statusCode).toBe(200);
-    expect(delRes.json().ok).toBe(true);
+    // A student with payments is never deleted; payment history stays.
+    expect(delRes.statusCode).toBe(409);
+    expect(delRes.json().error).toBe('STUDENT_HAS_PAYMENTS');
+    await prisma.payment.deleteMany({ where: { studentId: newStudent.id } });
+    const delAgain = await app.inject({ method: 'DELETE', url: `/api/students/${newStudent.id}`, headers: { cookie } });
+    expect(delAgain.statusCode).toBe(200);
+    expect(delAgain.json().ok).toBe(true);
   });
 
   it('provides dedicated portal endpoints for students and parents', async () => {

@@ -1,3 +1,4 @@
+import { centerDate, centerMonth, effectiveSubscriptionStatus, paymentOutcome, scanAttendanceStatus } from './businessRules.js';
 import { assertLearningSchemaReady } from './schemaReadiness.js';
 import { registerNotificationRoutes } from './notifications.js';
 import Fastify from 'fastify';
@@ -315,7 +316,7 @@ export function buildApp() {
     const user = await requireUser(request, reply); if (!user) return;
     if (!user.centerId || !(await authorize(user.id, 'reports.view', { centerId: user.centerId }))) return reply.code(403).send({ error: 'FORBIDDEN' });
     const query = z.object({ month: z.string().regex(/^\d{4}-\d{2}$/).optional() }).parse(request.query);
-    const month = query.month || new Date().toISOString().slice(0, 7);
+    const month = query.month || centerMonth();
     const financialVisible = await authorize(user.id, 'finance.view', { centerId: user.centerId }) && await authorize(user.id, 'finance.view_reports', { centerId: user.centerId });
     const countRows = (rows: Array<{ status: string; _count?: { _all?: number } }>) => Object.fromEntries(rows.map(item => [item.status, item._count?._all || 0]));
     return prisma.$transaction(async (tx) => {
@@ -327,7 +328,8 @@ export function buildApp() {
       if (!financialVisible) return operational;
       const subscriptions = await tx.subscription.groupBy({ by: ['status'], where: { student: { centerId: user.centerId! }, group: assignedGroupScope(user), month }, orderBy: { status: 'asc' }, _count: { _all: true } });
       const revenue = await tx.subscription.aggregate({ where: { student: { centerId: user.centerId! }, group: assignedGroupScope(user), month, status: { in: ['paid', 'partial'] } }, _sum: { amount: true, discount: true } });
-      return { ...operational, subscriptions: countRows(subscriptions), financialBasis: 'subscription_status_totals', revenue: { amount: revenue._sum.amount || 0, discount: revenue._sum.discount || 0 } };
+      const collected = await tx.payment.aggregate({ where: { student: { centerId: user.centerId! }, group: assignedGroupScope(user), month }, _sum: { amount: true } });
+      return { ...operational, collected: collected._sum.amount || 0, subscriptions: countRows(subscriptions), financialBasis: 'subscription_status_totals', revenue: { amount: revenue._sum.amount || 0, discount: revenue._sum.discount || 0 } };
     });
   });
 
@@ -421,7 +423,8 @@ export function buildApp() {
     if (user.role === 'STUDENT') studentScope = { userId: user.id };
     if (user.role === 'GUARDIAN') studentScope = { guardianLinks: { some: { guardian: { userId: user.id } } } };
     const items = await prisma.subscription.findMany({ where: { group: branchScope(user), student: { centerId: user.centerId, ...(studentScope || {}) }, ...(query.month ? { month: query.month } : {}), ...(query.status ? { status: query.status } : {}) }, include: { student: true, group: true }, orderBy: [{ month: 'desc' }, { status: 'asc' }], take: 1000 });
-    return { items };
+    const today = centerDate();
+    return { items: items.map((item) => ({ ...item, effectiveStatus: effectiveSubscriptionStatus(item.status, item.dueOn, today) })) };
   });
 
   app.post('/api/center/subscriptions', async (request, reply) => {
@@ -454,7 +457,7 @@ export function buildApp() {
       const groups = await tx.group.findMany({ where: { id: { in: groupIds }, ...assignedGroupScope(user) }, select: { id: true, price: true } });
       if (groups.length !== groupIds.length) return null;
       const created = await tx.student.create({ data: { id: studentId, centerId: user.centerId!, branchId: assignment.id, name: input.name, phone: input.phone || null, parent: input.parent || null } });
-      const month = new Date().toISOString().slice(0, 7);
+      const month = centerMonth();
       for (const group of groups) {
         await tx.enrollment.create({ data: { studentId, groupId: group.id } });
         await tx.subscription.create({ data: { studentId, groupId: group.id, month, amount: group.price, discount: 0, dueOn: `${month}-10`, status: 'pending' } });
@@ -483,7 +486,16 @@ export function buildApp() {
       if (groupIds) {
         // Replace only acting-branch or assigned-teacher links; preserve other enrollments.
         await tx.enrollment.deleteMany({ where: { studentId: params.id, group: assignedGroupScope(user) } });
-        for (const groupId of groupIds) await tx.enrollment.upsert({ where: { studentId_groupId: { studentId: params.id, groupId } }, create: { studentId: params.id, groupId }, update: {} });
+        const month = centerMonth();
+        for (const groupId of groupIds) {
+          const already = await tx.enrollment.findUnique({ where: { studentId_groupId: { studentId: params.id, groupId } } });
+          await tx.enrollment.upsert({ where: { studentId_groupId: { studentId: params.id, groupId } }, create: { studentId: params.id, groupId }, update: {} });
+          // A newly enrolled student owes the current month, same as at creation.
+          if (!already) {
+            const group = await tx.group.findUnique({ where: { id: groupId }, select: { price: true } });
+            if (group) await tx.subscription.upsert({ where: { studentId_groupId_month: { studentId: params.id, groupId, month } }, create: { studentId: params.id, groupId, month, amount: group.price, discount: 0, dueOn: `${month}-10`, status: 'pending' }, update: {} });
+          }
+        }
       }
       await tx.auditLog.create({ data: { centerId: user.centerId, userId: user.id, action: 'students.update', entity: 'Student', entityId: String(params.id), metadata: JSON.stringify({ branchId: assignment.id }) } });
       return updated;
@@ -502,16 +514,18 @@ export function buildApp() {
 
     const deleted = await prisma.$transaction(async (tx) => {
       if (!(await tx.student.findFirst({ where: { id: params.id, AND: studentScope(user) }, select: { id: true } }))) throw new Error('STUDENT_SCOPE_CHANGED');
-      if (await tx.gradeCorrection.count({ where: { gradeRecord: { studentId: params.id } } })) return false;
+      if (await tx.gradeCorrection.count({ where: { gradeRecord: { studentId: params.id } } })) return 'GRADES' as const;
+      // Owner rule (Nov 30): never delete a student's payment history along with the student.
+      if (await tx.payment.count({ where: { studentId: params.id } })) return 'PAYMENTS' as const;
       await tx.enrollment.deleteMany({ where: { studentId: params.id } });
       await tx.attendance.deleteMany({ where: { studentId: params.id } });
       await tx.subscription.deleteMany({ where: { studentId: params.id } });
-      await tx.payment.deleteMany({ where: { studentId: params.id } });
       await tx.studentGuardian.deleteMany({ where: { studentId: params.id } });
       await tx.student.delete({ where: { id: params.id, ...branchScope(user) } });
       return true;
     });
-    if (!deleted) return reply.code(409).send({ error: 'STUDENT_HAS_GRADE_HISTORY' });
+    if (deleted === 'PAYMENTS') return reply.code(409).send({ error: 'STUDENT_HAS_PAYMENTS' });
+    if (deleted !== true) return reply.code(409).send({ error: 'STUDENT_HAS_GRADE_HISTORY' });
 
     await prisma.auditLog.create({
       data: { centerId: user.centerId, userId: user.id, action: 'students.delete', entity: 'Student', entityId: String(params.id) },
@@ -660,6 +674,8 @@ export function buildApp() {
     const existing = await prisma.group.findFirst({ where: { id: params.id, AND: assignedGroupScope(user) } });
     if (!existing) return reply.code(404).send({ error: 'GROUP_NOT_FOUND' });
 
+    // Exams and grades are protected history; refuse cleanly instead of failing with a database error.
+    if (await prisma.exam.count({ where: { groupId: params.id } }) || await prisma.gradeRecord.count({ where: { groupId: params.id } })) return reply.code(409).send({ error: 'GROUP_HAS_GRADE_HISTORY' });
     await prisma.$transaction(async (tx) => {
       await tx.enrollment.deleteMany({ where: { groupId: params.id } });
       await tx.attendance.deleteMany({ where: { groupId: params.id } });
@@ -736,25 +752,28 @@ export function buildApp() {
       if (!enrollment) return null;
       const group = enrollment.group;
       const ref = input.reference || `REC-${Date.now().toString().slice(-6)}-${input.studentId}`;
+      const existingSubscription = await tx.subscription.findUnique({ where: { studentId_groupId_month: { studentId: input.studentId, groupId: input.groupId, month: input.month } } });
+      const existingPayment = await tx.payment.findUnique({ where: { studentId_groupId_month: { studentId: input.studentId, groupId: input.groupId, month: input.month } } });
+      // What is owed this month after any real discount; a new month falls back to the group price.
+      const due = existingSubscription ? Math.max(0, existingSubscription.amount - existingSubscription.discount) : group.price;
+      const outcome = paymentOutcome(due, existingPayment?.amount ?? 0, input.amount);
+      const reference = `${ref} [${input.method}]`;
       const payment = await tx.payment.upsert({
         where: { studentId_groupId_month: { studentId: input.studentId, groupId: input.groupId, month: input.month } },
-        update: { amount: input.amount, status: 'paid', reference: `${ref} [${input.method}]` },
-        create: { studentId: input.studentId, groupId: input.groupId, month: input.month, amount: input.amount, status: 'paid', reference: `${ref} [${input.method}]` },
+        update: { amount: outcome.totalPaid, status: 'paid', reference: existingPayment?.reference ? `${existingPayment.reference}; ${reference}`.slice(-300) : reference },
+        create: { studentId: input.studentId, groupId: input.groupId, month: input.month, amount: outcome.totalPaid, status: 'paid', reference },
       });
-
-      const isFull = input.amount >= group.price;
-      const status = isFull ? 'paid' : 'partial';
       const subscription = await tx.subscription.upsert({
         where: { studentId_groupId_month: { studentId: input.studentId, groupId: input.groupId, month: input.month } },
-        update: { status, amount: group.price, discount: isFull ? 0 : group.price - input.amount },
-        create: { studentId: input.studentId, groupId: input.groupId, month: input.month, amount: group.price, discount: 0, dueOn: `${input.month}-10`, status },
+        update: { status: outcome.status },
+        create: { studentId: input.studentId, groupId: input.groupId, month: input.month, amount: group.price, discount: 0, dueOn: `${input.month}-10`, status: outcome.status },
       });
 
       await tx.auditLog.create({
         data: { centerId: user.centerId, userId: user.id, action: 'finance.payment', entity: 'Payment', entityId: payment.id, metadata: JSON.stringify({ amount: input.amount, method: input.method, studentId: input.studentId, groupId: input.groupId }) },
       });
 
-      return { payment, subscription, receiptNumber: ref };
+      return { payment, subscription, receiptNumber: ref, totalPaid: outcome.totalPaid, remaining: outcome.remaining };
     });
     if (!result) return reply.code(422).send({ error: 'INVALID_ENROLLMENT' });
     return result;
@@ -801,21 +820,23 @@ export function buildApp() {
       if (!student) return { error: 'STUDENT_NOT_FOUND' } as const;
       const enrolledGroupIds = student.enrollments.map(row => row.groupId);
       if (!enrolledGroupIds.length) return { error: 'NO_ENROLLED_GROUPS' } as const;
-      const today = new Date().toISOString().slice(0, 10);
+      const today = centerDate();
       const todaySession = await tx.lessonSession.findFirst({
         where: { groupId: { in: enrolledGroupIds }, group: groupScope, date: today },
         include: { group: { include: { teacher: true } }, classroom: true }, orderBy: [{ startsAt: 'asc' }, { groupId: 'asc' }],
       });
       const targetGroupId = todaySession?.groupId ?? enrolledGroupIds[0];
       const targetGroup = student.enrollments.find(row => row.groupId === targetGroupId)!.group;
+      const previous = await tx.attendance.findUnique({ where: { studentId_groupId_date: { studentId: student.id, groupId: targetGroupId, date: today } } });
+      const scanStatus = scanAttendanceStatus(previous?.status);
       const attendance = await tx.attendance.upsert({
         where: { studentId_groupId_date: { studentId: student.id, groupId: targetGroupId, date: today } },
-        update: { status: 'PRESENT', note: 'تسجيل مسح الباركود السريع' },
-        create: { studentId: student.id, groupId: targetGroupId, date: today, status: 'PRESENT', note: 'تسجيل مسح الباركود السريع' },
+        update: { status: scanStatus, ...(previous?.status === 'LATE' ? {} : { note: 'تسجيل مسح الباركود السريع' }) },
+        create: { studentId: student.id, groupId: targetGroupId, date: today, status: scanStatus, note: 'تسجيل مسح الباركود السريع' },
       });
       const subscription = await tx.subscription.findUnique({ where: { studentId_groupId_month: { studentId: student.id, groupId: targetGroupId, month: today.slice(0, 7) } } });
       const isPaid = subscription?.status === 'paid';
-      await tx.auditLog.create({ data: { centerId: user.centerId, userId: user.id, action: 'attendance.scan', entity: 'Attendance', entityId: `${student.id}:${targetGroupId}:${today}`, metadata: JSON.stringify({ isPaid, status: 'PRESENT' }) } });
+      await tx.auditLog.create({ data: { centerId: user.centerId, userId: user.id, action: 'attendance.scan', entity: 'Attendance', entityId: `${student.id}:${targetGroupId}:${today}`, metadata: JSON.stringify({ isPaid, status: scanStatus }) } });
       return { student: { id: student.id, name: student.name, phone: student.phone, parent: student.parent }, group: targetGroup, session: todaySession, attendance, financialVisible, ...(financialVisible ? { subscription: subscription || { status: 'pending', amount: targetGroup.price }, isPaid } : {}) };
     });
     if ('error' in result) return reply.code(result.error === 'STUDENT_NOT_FOUND' ? 404 : 422).send({ error: result.error });
