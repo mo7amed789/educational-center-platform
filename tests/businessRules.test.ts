@@ -25,3 +25,12 @@ describe('business rules', () => {
     expect(scanAttendanceStatus(undefined)).toBe('PRESENT');
   });
 });
+
+import { legacyStatusWord } from '../src/businessRules.js';
+describe('legacy status words', () => {
+  it('maps old p/a/l/e values and leaves full words alone', () => {
+    expect(['p', 'A', ' l ', 'e'].map(legacyStatusWord)).toEqual(['PRESENT', 'ABSENT', 'LATE', 'EXCUSED']);
+    expect(legacyStatusWord('PRESENT')).toBeNull();
+    expect(legacyStatusWord('')).toBeNull();
+  });
+});
