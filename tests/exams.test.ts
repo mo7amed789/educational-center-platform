@@ -116,6 +116,16 @@ describe('scoped exam schedules, draft grades and explicit publication',()=>{
     try{expect((await correct(id,{},'teacher')).statusCode).toBe(200);const other=await make({groupId:unassigned});await result(other,2,otherPupil);expect((await history(other,otherPupil,'teacher')).statusCode).toBe(404);expect((await correct(other,{},'teacher',otherPupil)).statusCode).toBe(404);}finally{await prisma.userPermission.deleteMany({where:{userId:users.teacher}});}
     const other=await make({groupId:otherBranch});await prisma.enrollment.create({data:{groupId:otherBranch,studentId:pupil}});try{await result(other,2);expect((await history(other,pupil,'branch')).statusCode).toBe(404);expect((await correct(other,{},'branch')).statusCode).toBe(404);}finally{await prisma.enrollment.delete({where:{studentId_groupId:{studentId:pupil,groupId:otherBranch}}});}
   });
+  it('lets publishing staff add a late result after publication, notifies and audits it, and keeps teachers out',async()=>{
+    const late=990210;await prisma.student.create({data:{id:late,centerId:center,branchId:branch,name:'Late pupil'}});await prisma.enrollment.create({data:{studentId:late,groupId:group}});
+    const id=await make();expect((await result(id,5)).statusCode).toBe(201);expect((await publish(id)).statusCode).toBe(200);
+    const detail=await request('GET',`/api/center/exams/${id}/results`,undefined,'owner');expect(detail.json().canAddResult).toBe(true);
+    expect((await request('GET',`/api/center/exams/${id}/results`,undefined,'teacher')).json().canAddResult).toBe(false);
+    expect((await result(id,7,late,'teacher')).statusCode).toBe(409);
+    const added=await result(id,7,late,'owner');expect(added.statusCode).toBe(201);
+    expect(await prisma.auditLog.count({where:{action:'exams.late_result',metadata:{contains:String(late)}}})).toBe(1);
+    expect((await result(id,8,late,'owner')).statusCode).toBe(409);
+  });
   it('rejects unrelated, missing and foreign result identifiers',async()=>{const id=await recorded();for(const studentId of [otherPupil,foreignPupil,2147483600]){expect((await history(id,studentId)).statusCode).toBe(404);expect((await correct(id,{},'owner',studentId)).statusCode).toBe(404);}expect((await history('missing-exam')).statusCode).toBe(404);});
   it('retains correction access to an existing own-group result after unenrollment',async()=>{const id=await recorded();await prisma.enrollment.delete({where:{studentId_groupId:{studentId:pupil,groupId:group}}});try{expect((await correct(id)).statusCode).toBe(200);}finally{await prisma.enrollment.create({data:{studentId:pupil,groupId:group}});}});
   it('rolls back both score and history if audit writing fails',async()=>{
