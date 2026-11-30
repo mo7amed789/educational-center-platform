@@ -1,4 +1,4 @@
-import { centerDate, centerMonth, effectiveSubscriptionStatus, paymentOutcome, scanAttendanceStatus } from './businessRules.js';
+import { centerDate, centerMonth, effectiveSubscriptionStatus, paidFeesWithoutPayment, paymentOutcome, scanAttendanceStatus } from './businessRules.js';
 import { assertLearningSchemaReady } from './schemaReadiness.js';
 import { registerNotificationRoutes } from './notifications.js';
 import Fastify from 'fastify';
@@ -343,6 +343,25 @@ export function buildApp() {
       const unrecordedPaid = paidFees.filter((row) => !recorded.has(`${row.studentId}|${row.groupId}`)).length;
       const collected = await tx.payment.aggregate({ where: { student: { centerId: user.centerId! }, group: assignedGroupScope(user), month }, _sum: { amount: true } });
       return { ...operational, collected: collected._sum.amount || 0, unrecordedPaid, subscriptions: countRows(subscriptions), financialBasis: 'subscription_status_totals', revenue: { amount: revenue._sum.amount || 0, discount: revenue._sum.discount || 0 } };
+    });
+  });
+
+  // Owner/admin only. Creates payment records for fees marked paid that have none. Preview first, never automatic.
+  app.post('/api/center/finance/backfill-payments', async (request, reply) => {
+    const user = await requireUser(request, reply); if (!user) return;
+    if (!user.centerId || !['SUPER_ADMIN', 'CENTER_OWNER', 'CENTER_ADMIN'].includes(user.role) || !(await authorize(user.id, 'finance.record_payment', { centerId: user.centerId }))) return reply.code(403).send({ error: 'FORBIDDEN' });
+    const input = z.object({ month: z.string().regex(/^\d{4}-\d{2}$/), confirm: z.boolean().default(false), expectedCount: z.coerce.number().int().nonnegative().optional() }).parse(request.body);
+    return prisma.$transaction(async (tx) => {
+      const where = { student: { centerId: user.centerId! }, group: assignedGroupScope(user), month: input.month };
+      const fees = await tx.subscription.findMany({ where: { ...where, status: 'paid' }, select: { studentId: true, groupId: true, month: true, amount: true, discount: true } });
+      const recorded = new Set((await tx.payment.findMany({ where, select: { studentId: true, groupId: true, month: true } })).map((row) => `${row.studentId}|${row.groupId}|${row.month}`));
+      const rows = paidFeesWithoutPayment(fees, recorded);
+      const totalAmount = rows.reduce((sum, row) => sum + row.amount, 0);
+      if (!input.confirm) return { applied: false, month: input.month, count: rows.length, totalAmount };
+      if (input.expectedCount !== rows.length) return reply.code(409).send({ error: 'PREVIEW_OUT_OF_DATE', count: rows.length, totalAmount });
+      for (const row of rows) await tx.payment.create({ data: { ...row, status: 'paid', reference: `BACKFILL-${input.month} [from paid fee]` } });
+      await tx.auditLog.create({ data: { centerId: user.centerId, userId: user.id, action: 'finance.backfill_payments', entity: 'Payment', metadata: JSON.stringify({ month: input.month, count: rows.length, totalAmount }) } });
+      return { applied: true, month: input.month, count: rows.length, totalAmount };
     });
   });
 

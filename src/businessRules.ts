@@ -34,3 +34,18 @@ export function scanAttendanceStatus(existing?: string | null): 'PRESENT' | 'LAT
 export function legacyStatusWord(value: string): 'PRESENT' | 'ABSENT' | 'LATE' | 'EXCUSED' | null {
   return ({ p: 'PRESENT', a: 'ABSENT', l: 'LATE', e: 'EXCUSED' } as const)[value.trim().toLowerCase() as 'p'] ?? null;
 }
+
+/**
+ * Paid fees that have no payment record yet (for example from an Excel import).
+ * The payment amount is what the student owed after discount. Fees owing nothing are skipped.
+ * Months that already have a payment record are never touched.
+ */
+export function paidFeesWithoutPayment(
+  fees: Array<{ studentId: number; groupId: number; month: string; amount: number; discount: number }>,
+  recorded: Set<string>,
+) {
+  return fees
+    .filter((fee) => !recorded.has(`${fee.studentId}|${fee.groupId}|${fee.month}`))
+    .map((fee) => ({ studentId: fee.studentId, groupId: fee.groupId, month: fee.month, amount: Math.max(0, fee.amount - fee.discount) }))
+    .filter((row) => row.amount > 0);
+}
