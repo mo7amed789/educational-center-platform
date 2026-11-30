@@ -62,13 +62,14 @@ export function registerExamRoutes(app: FastifyInstance) {
   });
   app.get('/api/center/exams/:id/results', async (request, reply) => {
     const user = await actor(request, reply, 'academic.manage_grades'); if (!user) return;
+    const canPublishResults = await authorize(user.id, 'academic.publish_results', { centerId: user.centerId });
     const parsed = pathInput.safeParse(request.params); if (!parsed.success) return reply.code(422).send({ error: 'INVALID_INPUT' });
     const result = await prisma.$transaction(async tx => {
       const exam = await findExam(tx, user, parsed.data.id); if (!exam) return null;
       const students = await tx.student.findMany({ where: { centerId: user.centerId!, OR: [{ enrollments: { some: { groupId: exam.groupId } } }, { gradeRecords: { some: { examId: exam.id, groupId: exam.groupId } } }] },
         select: { id: true, name: true, gradeRecords: { where: { examId: exam.id, groupId: exam.groupId }, select: { id: true, score: true, maxScore: true, revision: true } } }, orderBy: [{ name: 'asc' }, { id: 'asc' }],
       });
-      return { exam: examView(exam, user.centerId!), students: students.map(student => ({ id: student.id, name: student.name, result: student.gradeRecords[0] || null })) };
+      return { exam: examView(exam, user.centerId!), canAddResult: !exam.publishedAt || canPublishResults, students: students.map(student => ({ id: student.id, name: student.name, result: student.gradeRecords[0] || null })) };
     });
     if (!result) return reply.code(404).send({ error: 'EXAM_NOT_FOUND' });
     return result;
@@ -77,16 +78,23 @@ export function registerExamRoutes(app: FastifyInstance) {
     const user = await actor(request, reply, 'academic.manage_grades'); if (!user) return;
     const path = pathInput.safeParse(request.params), input = resultInput.safeParse(request.body);
     if (!path.success || !input.success) return reply.code(422).send({ error: 'INVALID_INPUT' });
+    // Staff who may publish results may also add a missing result after publication (late or makeup exam).
+    const canPublish = await authorize(user.id, 'academic.publish_results', { centerId: user.centerId });
     try {
       const result = await prisma.$transaction(async tx => {
         const exam = await findExam(tx, user, path.data.id); if (!exam) return { error: 'EXAM_NOT_FOUND', status: 404 };
-        if (exam.publishedAt) return { error: 'EXAM_RESULTS_PUBLISHED', status: 409 };
+        if (exam.publishedAt && !canPublish) return { error: 'EXAM_RESULTS_PUBLISHED', status: 409 };
         if (input.data.score > exam.maxScore) return { error: 'SCORE_EXCEEDS_MAXIMUM', status: 422 };
         const enrolled = await tx.enrollment.findFirst({ where: { groupId: exam.groupId, studentId: input.data.studentId, student: { centerId: user.centerId! } }, select: { studentId: true } });
         if (!enrolled) return { error: 'STUDENT_NOT_ENROLLED', status: 404 };
         if (await tx.gradeRecord.findUnique({ where: { examId_studentId: { examId: exam.id, studentId: enrolled.studentId } } })) return { error: 'RESULT_ALREADY_RECORDED', status: 409 };
         const grade = await tx.gradeRecord.create({ data: { examId: exam.id, groupId: exam.groupId, studentId: enrolled.studentId, title: exam.title, assessedOn: exam.date, score: input.data.score, maxScore: exam.maxScore, recordedById: user.id }, select: { id: true, studentId: true, score: true, maxScore: true } });
         await tx.auditLog.create({ data: { centerId: user.centerId, userId: user.id, action: 'exams.result', entity: 'GradeRecord', entityId: grade.id, metadata: JSON.stringify({ examId: exam.id, studentId: grade.studentId, score: grade.score, maxScore: grade.maxScore }) } });
+        if (exam.publishedAt) {
+          // Already published: tell the student and guardians about this one result and keep an audit trail.
+          await notifyExamResults(tx, user.centerId!, exam.id, exam.groupId, 'RESULT_PUBLISHED', grade.id);
+          await tx.auditLog.create({ data: { centerId: user.centerId, userId: user.id, action: 'exams.late_result', entity: 'GradeRecord', entityId: grade.id, metadata: JSON.stringify({ examId: exam.id, studentId: grade.studentId }) } });
+        }
         return { grade };
       });
       if ('error' in result) return reply.code(result.status!).send({ error: result.error });
