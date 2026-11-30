@@ -10,10 +10,12 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
+import { studentSearchWhere } from './studentSearch.js';
 import { prisma } from './prisma.js';
-import { branchScope, assignedGroupScope, studentScope, teacherScope, branchForWrite, registerBranchScopeGuard } from './resourceScopes.js';
+import { branchScope, assignedGroupScope, studentScope, teacherScope, branchForWrite, registerBranchScopeGuard, isBranchBound } from './resourceScopes.js';
 import { findRoomConflicts } from './scheduleConflicts.js';
 import { registerMonthlyReportRoutes } from './monthlyReports.js';
+import { registerKioskStudentRoutes } from './kioskStudents.js';
 import { registerSelectedAttendanceRoutes } from './selectedAttendance.js';
 import { registerExamRoutes } from './exams.js';
 import { createSession, destroySession, publicUser, requirePermission, requireUser, currentUser, generateMfaSecret, verifyMfaCode, SESSION_COOKIE } from './auth.js';
@@ -32,12 +34,22 @@ function assertProductionConfig(): void {
 }
 
 export function buildApp() {
-  const app = Fastify({ logger: process.env.NODE_ENV === 'test' ? false : true, bodyLimit: 1024 * 1024 });
+  const app = Fastify({ logger: process.env.NODE_ENV === 'test' ? false : { serializers: { req(request) { return { method: request.method, url: request.url?.split('?')[0], remoteAddress: request.ip }; } } }, bodyLimit: 1024 * 1024 });
   app.register(cookie);
   app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
   app.register(helmet, { contentSecurityPolicy: false });
   app.register(rateLimit, { max: 100, timeWindow: '1 minute' });
   registerBranchScopeGuard(app);
+  app.addHook('onRequest', async (request, reply) => {
+    if (request.url.startsWith('/api/')) reply.header('Cache-Control', 'no-store');
+  });
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof z.ZodError) return reply.code(422).send({ error: 'INVALID_INPUT' });
+    const code = error && typeof error === 'object' && 'statusCode' in error ? error.statusCode : undefined;
+    const status = typeof code === 'number' && code >= 400 && code < 500 ? code : 500;
+    if (status === 500) request.log.error({ requestId: request.id }, 'Request failed');
+    return reply.code(status).send({ error: status === 500 ? 'INTERNAL_SERVER_ERROR' : 'INVALID_REQUEST' });
+  });
   app.addHook('onResponse', async (request, reply) => {
     requestMetrics.total += 1;
     requestMetrics.byStatus.set(reply.statusCode, (requestMetrics.byStatus.get(reply.statusCode) || 0) + 1);
@@ -48,6 +60,11 @@ export function buildApp() {
     const html = await readFile(path.join(process.cwd(), 'center-admin-v2.html'), 'utf8');
     return reply.type('text/html; charset=utf-8').send(html);
   });
+  app.get('/assets/kiosk-student-profile.js', async (_request, reply) => {
+    const script = await readFile(path.join(process.cwd(), 'assets/kiosk-student-profile.js'), 'utf8');
+    return reply.type('application/javascript; charset=utf-8').send(script);
+  });
+
   app.get('/assets/platform-theme.css', async (_request, reply) => {
     const css = await readFile(path.join(process.cwd(), 'assets/platform-theme.css'), 'utf8');
     return reply.type('text/css; charset=utf-8').send(css);
@@ -110,8 +127,11 @@ export function buildApp() {
 
   app.post('/api/auth/mfa/setup', async (request, reply) => {
     const user = await requireUser(request, reply); if (!user) return;
+    // An authenticated session alone must never replace an enabled authenticator.
+    // Conditional update also protects a setup request racing with activation.
     const secret = generateMfaSecret();
-    await prisma.user.update({ where: { id: user.id }, data: { mfaSecret: secret, mfaEnabled: false } });
+    const changed = await prisma.user.updateMany({ where: { id: user.id, mfaEnabled: false }, data: { mfaSecret: secret } });
+    if (!changed.count) return reply.code(409).send({ error: 'MFA_ALREADY_ENABLED' });
     const label = encodeURIComponent(`${user.centerId || 'platform'}:${user.email}`);
     const otpauthUrl = `otpauth://totp/${label}?secret=${secret}&issuer=Educational%20Center`;
     const qrDataUrl = await QRCode.toDataURL(otpauthUrl, { errorCorrectionLevel: 'M', margin: 2, width: 240 });
@@ -259,15 +279,16 @@ export function buildApp() {
     if (!user.centerId || (!(await authorize(user.id, 'students.view', { centerId: user.centerId })) && !(await authorize(user.id, 'students.view_assigned', { centerId: user.centerId })))) return reply.code(403).send({ error: 'FORBIDDEN' });
     const query = z.object({ page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(25), search: z.string().trim().max(100).optional() }).parse(request.query);
     const canViewCenterStudents = ['SUPER_ADMIN', 'CENTER_OWNER', 'CENTER_ADMIN', 'BRANCH_ADMIN', 'RECEPTIONIST'].includes(user.role);
-    const where = canViewCenterStudents
-      ? { ...branchScope(user), ...(query.search ? { name: { contains: query.search } } : {}) }
+    const scope = canViewCenterStudents
+      ? branchScope(user)
       : user.role === 'TEACHER'
-        ? { ...branchScope(user), enrollments: { some: { group: assignedGroupScope(user) } }, ...(query.search ? { name: { contains: query.search } } : {}) }
+        ? { ...branchScope(user), enrollments: { some: { group: assignedGroupScope(user) } } }
       : user.role === 'STUDENT'
-        ? { ...branchScope(user), userId: user.id, ...(query.search ? { name: { contains: query.search } } : {}) }
+        ? { ...branchScope(user), userId: user.id }
         : null;
-    if (!where) return reply.code(403).send({ error: 'RESOURCE_SCOPE_REQUIRED' });
-    const [items, total] = await prisma.$transaction([prisma.student.findMany({ where, include: { enrollments: { where: { group: assignedGroupScope(user) }, select: { groupId: true } } }, orderBy: { name: 'asc' }, skip: (query.page - 1) * query.pageSize, take: query.pageSize }), prisma.student.count({ where })]);
+    if (!scope) return reply.code(403).send({ error: 'RESOURCE_SCOPE_REQUIRED' });
+    const where = { AND: [scope, studentSearchWhere(query.search)] };
+    const [items, total] = await prisma.$transaction([prisma.student.findMany({ where, include: { enrollments: { where: { group: assignedGroupScope(user) }, select: { groupId: true } } }, orderBy: [{ name: 'asc' }, { id: 'asc' }], skip: (query.page - 1) * query.pageSize, take: query.pageSize }), prisma.student.count({ where })]);
     return { items, page: query.page, pageSize: query.pageSize, total };
   });
 
@@ -659,7 +680,15 @@ export function buildApp() {
   app.get('/api/center/branches', async (request, reply) => {
     const user = await requireUser(request, reply); if (!user) return;
     if (!user.centerId || (!(await authorize(user.id, 'groups.view', { centerId: user.centerId })) && !(await authorize(user.id, 'settings.view', { centerId: user.centerId })))) return reply.code(403).send({ error: 'FORBIDDEN' });
-    const branches = await prisma.branch.findMany({ where: { centerId: user.centerId, ...(user.role === 'BRANCH_ADMIN' ? { id: user.branchId! } : {}) }, orderBy: { name: 'asc' } });
+    let linkedBranch: Record<string, unknown> = isBranchBound(user.role) ? { id: user.branchId! } : {};
+    if (user.role === 'STUDENT' || user.role === 'GUARDIAN') {
+      // Students and guardians only see branches linked to the pupil or the pupil's groups.
+      const pupils = await prisma.student.findMany({ where: studentScope(user), select: { branchId: true, enrollments: { select: { group: { select: { branchId: true } } } } } });
+      const ids = new Set<string>();
+      for (const pupil of pupils) { if (pupil.branchId) ids.add(pupil.branchId); for (const row of pupil.enrollments) if (row.group.branchId) ids.add(row.group.branchId); }
+      linkedBranch = { id: { in: [...ids] } };
+    }
+    const branches = await prisma.branch.findMany({ where: { centerId: user.centerId, ...linkedBranch }, orderBy: { name: 'asc' } });
     return { branches };
   });
 
@@ -765,7 +794,7 @@ export function buildApp() {
       const student = await tx.student.findFirst({
         where: { id: studentId, centerId: user.centerId!,
           ...(user.role === 'TEACHER' ? { enrollments: { some: { group: groupScope } } }
-            : user.role === 'BRANCH_ADMIN' ? { OR: [{ branchId: user.branchId }, { enrollments: { some: { group: groupScope } } }] } : {}),
+            : isBranchBound(user.role) ? { OR: [{ branchId: user.branchId }, { enrollments: { some: { group: groupScope } } }] } : {}),
         },
         include: { enrollments: { where: { group: groupScope }, include: { group: { include: { teacher: true, course: true } } }, orderBy: { groupId: 'asc' } } },
       });
@@ -820,6 +849,7 @@ export function buildApp() {
   registerAutoUpdateRoutes(app);
   registerMonthlyReportRoutes(app);
   registerSelectedAttendanceRoutes(app);
+  registerKioskStudentRoutes(app);
   registerExamRoutes(app);
   registerNotificationRoutes(app);
 
@@ -872,4 +902,4 @@ if (process.env.NODE_ENV !== 'test') {
     await prisma.$disconnect().catch(() => undefined);
     process.exit(1);
   });
-      }
+        }
