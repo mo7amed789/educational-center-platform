@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { studentSearchWhere } from './studentSearch.js';
 import { prisma } from './prisma.js';
 import { branchScope, assignedGroupScope, studentScope, teacherScope, branchForWrite, registerBranchScopeGuard, isBranchBound } from './resourceScopes.js';
+import { findRoomConflicts } from './scheduleConflicts.js';
 import { registerMonthlyReportRoutes } from './monthlyReports.js';
 import { registerKioskStudentRoutes } from './kioskStudents.js';
 import { registerSelectedAttendanceRoutes } from './selectedAttendance.js';
@@ -354,6 +355,26 @@ export function buildApp() {
     }
     const items = await prisma.lessonSession.findMany({ where: { group: groupScope, ...(query.status ? { status: query.status } : {}), ...(query.date ? { date: query.date } : {}) }, include: { group: { include: { teacher: true, course: true } }, classroom: true }, orderBy: [{ date: 'asc' }, { startsAt: 'asc' }], take: 1000 });
     return { items };
+  });
+
+  // A room may host only one lesson per time slot: both labs sharing a room are
+  // reported here so the timetable never double-books a classroom.
+  app.get('/api/center/schedule/conflicts', async (request, reply) => {
+    const user = await requireUser(request, reply); if (!user) return;
+    if (!user.centerId || !(await authorize(user.id, 'groups.view', { centerId: user.centerId }))) return reply.code(403).send({ error: 'FORBIDDEN' });
+    const slots = await prisma.schedule.findMany({
+      where: { group: assignedGroupScope(user) },
+      select: { id: true, groupId: true, dayOfWeek: true, startsAt: true, endsAt: true, classroomId: true },
+      take: 5000,
+    });
+    const conflicts = findRoomConflicts(slots);
+    const classroomIds = [...new Set(conflicts.map((row) => row.classroomId))];
+    const groupIds = [...new Set(conflicts.flatMap((row) => [row.first.groupId, row.second.groupId]))];
+    const [classrooms, groups] = await Promise.all([
+      classroomIds.length ? prisma.classroom.findMany({ where: { id: { in: classroomIds }, centerId: user.centerId }, select: { id: true, name: true } }) : [],
+      groupIds.length ? prisma.group.findMany({ where: { id: { in: groupIds }, ...assignedGroupScope(user) }, select: { id: true, grade: true } }) : [],
+    ]);
+    return { checkedSlots: slots.length, conflictCount: conflicts.length, conflicts, classrooms, groups };
   });
 
   app.get('/api/center/attendance', async (request, reply) => {
