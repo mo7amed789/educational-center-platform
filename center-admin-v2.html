@@ -2157,6 +2157,7 @@ function api(endpoint, options) {
     STUDENT_HAS_GRADE_HISTORY: 'لا يمكن حذف طالب لديه سجل تصحيح درجات.',
     GROUP_HAS_GRADE_HISTORY: 'لا يمكن حذف مجموعة لديها امتحانات أو درجات.',
     INVALID_ENROLLMENT: 'الطالب غير مسجل في هذه المجموعة.',
+    PREVIEW_OUT_OF_DATE: 'تغيرت البيانات منذ المعاينة. اضغط معاينة مرة أخرى.',
     EXAM_RESULTS_PUBLISHED: 'نتائج هذا الامتحان منشورة ولا يمكن تعديلها إلا بتصحيح.',
     RESULT_ALREADY_RECORDED: 'تم تسجيل نتيجة هذا الطالب من قبل.'
   };
@@ -3212,6 +3213,34 @@ function bulkMarkAttendance(status) {
   });
 }
 
+/* Owner/admin action: create payment records for fees marked paid that have none. Preview first, then explicit confirm. */
+var BACKFILL = { count: null };
+function backfillSay(text) { var el = document.getElementById('backfillMessage'); if (el) el.textContent = text; }
+function backfillReset() { BACKFILL.count = null; var b = document.getElementById('backfillConfirmBtn'); if (b) b.style.display = 'none'; backfillSay(''); }
+function backfillPreview() {
+  var month = document.getElementById('backfillMonth').value;
+  if (!month) return backfillSay('اختر الشهر أولاً.');
+  backfillSay('جار الحساب...');
+  api('/api/center/finance/backfill-payments', { method: 'POST', body: JSON.stringify({ month: month }) }).then(function(res) {
+    BACKFILL.count = res.count;
+    var b = document.getElementById('backfillConfirmBtn');
+    if (b) b.style.display = res.count > 0 ? '' : 'none';
+    backfillSay(res.count > 0 ? 'سيتم إنشاء ' + res.count + ' سجل دفع بإجمالي ' + res.totalAmount.toLocaleString() + ' ج.م لشهر ' + month + '. لم يتم إنشاء شيء بعد.' : 'لا توجد شهور مدفوعة بدون سجل دفع في هذا الشهر.');
+  }).catch(function(error) { backfillSay(error.message || 'تعذر الحساب.'); });
+}
+function backfillConfirm() {
+  var month = document.getElementById('backfillMonth').value;
+  if (BACKFILL.count == null || !month) return backfillSay('اضغط معاينة أولاً.');
+  var b = document.getElementById('backfillConfirmBtn'); if (b) b.disabled = true;
+  api('/api/center/finance/backfill-payments', { method: 'POST', body: JSON.stringify({ month: month, confirm: true, expectedCount: BACKFILL.count }) }).then(function(res) {
+    BACKFILL.count = null; if (b) b.style.display = 'none';
+    backfillSay('تم إنشاء ' + res.count + ' سجل دفع بإجمالي ' + res.totalAmount.toLocaleString() + ' ج.م.');
+  }).catch(function(error) {
+    BACKFILL.count = null; if (b) b.style.display = 'none';
+    backfillSay(error.code === 'PREVIEW_OUT_OF_DATE' ? 'تغيرت البيانات منذ المعاينة. اضغط معاينة مرة أخرى.' : (error.message || 'تعذر الإنشاء.'));
+  }).finally(function() { if (b) b.disabled = false; });
+}
+
 /* 8. FINTECH SUBSCRIPTIONS & BILLING VIEW */
 function renderSubscriptionsView(c) {
   var subs = STATE.subscriptions;
@@ -3223,6 +3252,18 @@ function renderSubscriptionsView(c) {
         <p>إدارة المدفوعات الشهرية، تحصيل الرسوم، وطباعة إيصالات الاستلام المعتمدة</p>
       </div>
     </div>
+
+    ${['SUPER_ADMIN', 'CENTER_OWNER', 'CENTER_ADMIN'].indexOf(STATE.currentRole) >= 0 ? `
+    <div class="panel" id="backfillPanel" style="margin-bottom:16px">
+      <h3 style="margin-top:0">إنشاء سجلات دفع من الشهور المدفوعة</h3>
+      <p class="panel-subtitle">للشهور المسجلة كمدفوعة (مثل الاستيراد من Excel) بدون سجل دفع. يعرض العدد والمبلغ أولاً، ولا ينشئ شيئاً إلا بعد تأكيدك.</p>
+      <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">
+        <div class="field"><label for="backfillMonth">الشهر</label><input id="backfillMonth" type="month" value="${localReportDate().slice(0, 7)}" onchange="backfillReset()"></div>
+        <button type="button" class="btn btn-secondary" id="backfillPreviewBtn" onclick="backfillPreview()">معاينة</button>
+        <button type="button" class="btn" id="backfillConfirmBtn" style="display:none" onclick="backfillConfirm()">تأكيد الإنشاء</button>
+      </div>
+      <p id="backfillMessage" role="status" style="margin-bottom:0"></p>
+    </div>` : ''}
 
     <div class="panel" style="padding:0;overflow:hidden">
       <div class="table-wrapper" style="border:none">
