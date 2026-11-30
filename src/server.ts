@@ -59,31 +59,31 @@ export function buildApp() {
 
   app.get('/', async (_request, reply) => {
     const html = await readFile(path.join(process.cwd(), 'center-admin-v2.html'), 'utf8');
-    return reply.type('text/html; charset=utf-8').send(html);
+    return reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(html);
   });
   app.get('/assets/kiosk-student-profile.js', async (_request, reply) => {
     const script = await readFile(path.join(process.cwd(), 'assets/kiosk-student-profile.js'), 'utf8');
-    return reply.type('application/javascript; charset=utf-8').send(script);
+    return reply.header('Cache-Control', 'no-cache').type('application/javascript; charset=utf-8').send(script);
   });
 
   app.get('/assets/platform-theme.css', async (_request, reply) => {
     const css = await readFile(path.join(process.cwd(), 'assets/platform-theme.css'), 'utf8');
-    return reply.type('text/css; charset=utf-8').send(css);
+    return reply.header('Cache-Control', 'no-cache').type('text/css; charset=utf-8').send(css);
   });
 
   app.get('/assets/teacher-attendance.js', async (_request, reply) => {
     const script = await readFile(path.join(process.cwd(), 'assets/teacher-attendance.js'), 'utf8');
-    return reply.type('application/javascript; charset=utf-8').send(script);
+    return reply.header('Cache-Control', 'no-cache').type('application/javascript; charset=utf-8').send(script);
   });
 
   app.get('/assets/exam-grade-entry.js', async (_request, reply) => {
     const script = await readFile(path.join(process.cwd(), 'assets/exam-grade-entry.js'), 'utf8');
-    return reply.type('application/javascript; charset=utf-8').send(script);
+    return reply.header('Cache-Control', 'no-cache').type('application/javascript; charset=utf-8').send(script);
   });
 
   app.get('/center-admin-v2.html', async (_request, reply) => {
     const html = await readFile(path.join(process.cwd(), 'center-admin-v2.html'), 'utf8');
-    return reply.type('text/html; charset=utf-8').send(html);
+    return reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(html);
   });
 
   app.get('/healthz', async () => ({ ok: true, service: 'educational-center-platform' }));
