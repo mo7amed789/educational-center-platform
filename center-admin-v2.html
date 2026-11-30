@@ -2152,13 +2152,21 @@ var STATE = {
 var API_BASE = window.location.protocol === 'file:' ? 'http://127.0.0.1:3000' : '';
 
 function api(endpoint, options) {
+  var API_ERROR_AR = {
+    STUDENT_HAS_PAYMENTS: 'لا يمكن حذف طالب لديه مدفوعات مسجلة. سجل المدفوعات يظل محفوظاً.',
+    STUDENT_HAS_GRADE_HISTORY: 'لا يمكن حذف طالب لديه سجل تصحيح درجات.',
+    GROUP_HAS_GRADE_HISTORY: 'لا يمكن حذف مجموعة لديها امتحانات أو درجات.',
+    INVALID_ENROLLMENT: 'الطالب غير مسجل في هذه المجموعة.',
+    EXAM_RESULTS_PUBLISHED: 'نتائج هذا الامتحان منشورة ولا يمكن تعديلها إلا بتصحيح.',
+    RESULT_ALREADY_RECORDED: 'تم تسجيل نتيجة هذا الطالب من قبل.'
+  };
   var opts = options || {};
   opts.headers = Object.assign(opts.body && !(opts.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}, opts.headers || {});
   return fetch(API_BASE + endpoint, opts).then(function(res) {
     return res.json().catch(function() { return {}; }).then(function(data) {
       if (!res.ok) {
         var err = new Error(data.error || 'REQUEST_FAILED');
-        err.message = data.message || data.error || 'حدث خطأ في الطلب';
+        err.message = API_ERROR_AR[data.error] || data.message || data.error || 'حدث خطأ في الطلب';
         err.code = data.error || 'REQUEST_FAILED';
         err.status = res.status;
         throw err;
@@ -3295,7 +3303,7 @@ function submitPaymentForm(e) {
   })
   .then(function(res) {
     document.getElementById('paymentModal').close();
-    snack('تم تسجيل الدفعة بنجاح ورقم الإيصال: ' + res.receiptNumber, 'success');
+    snack('تم تسجيل الدفعة بنجاح ورقم الإيصال: ' + res.receiptNumber + (res.remaining > 0 ? ' | المتبقي: ' + res.remaining : ''), 'success');
     showElectronicReceipt(res.receiptNumber, studentId, groupId, month, amount, method);
     loadAllCenterData();
   })
