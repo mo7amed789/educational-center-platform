@@ -134,11 +134,12 @@ describe('per-group attendance report', () => {
 
   it('offers the report months in Arabic instead of the browser month widget', () => {
     const html = readFileSync('center-admin-v2.html', 'utf8');
-    const view = html.slice(html.indexOf('var ARABIC_MONTH_NAMES'), html.indexOf('/* 10. STAFF & RBAC'));
+    const view = html.slice(html.indexOf('function reportsMonthQuery('), html.indexOf('/* 10. STAFF & RBAC'));
     expect(view).not.toContain('type="month"');
     expect(view).not.toContain('November');
     expect(view).toContain('reportsMonthOptions(month)');
-    const page = new Function('safeText', 'localReportDate', view + '; return { label: arabicMonthLabel, options: reportsMonthOptions, number: reportNumber };')(
+    const helpers = html.slice(html.indexOf('var ARABIC_MONTH_NAMES'), html.indexOf('/* ARABIC FORMATTING END */'));
+    const page = new Function('safeText', 'localReportDate', helpers + view + '; return { label: arabicMonthLabel, options: reportsMonthOptions, number: reportNumber };')(
       (value: unknown) => String(value ?? ''), () => '2026-12-01',
     );
     expect(page.label('2026-11')).toBe('نوفمبر 2026');
