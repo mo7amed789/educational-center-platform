@@ -15,6 +15,7 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { studentSearchWhere } from './studentSearch.js';
 import { summarizeGroupAttendance } from './attendanceBreakdown.js';
+import { buildFollowUp, shiftCalendarDate } from './attendanceFollowUp.js';
 import { prisma } from './prisma.js';
 import { branchScope, assignedGroupScope, studentScope, teacherScope, branchForWrite, registerBranchScopeGuard, isBranchBound } from './resourceScopes.js';
 import { findRoomConflicts } from './scheduleConflicts.js';
@@ -490,6 +491,30 @@ export function buildApp() {
     }
     const items = await prisma.attendance.findMany({ where: { student: { centerId: user.centerId, ...(studentScope || {}) }, group: groupScope, ...(query.date ? { date: query.date } : {}), ...(query.groupId ? { groupId: query.groupId } : {}) }, include: { student: true, group: { include: { teacher: true } } }, orderBy: [{ date: 'desc' }, { student: { name: 'asc' } }], take: 500 });
     return { items };
+  });
+
+  // Absence and lateness follow-up, in the platform only. It reads attendance
+  // rows that already exist and builds a call list from them: it stores nothing,
+  // sends nothing, and never marks a student who has no record.
+  app.get('/api/center/attendance/follow-up', async (request, reply) => {
+    const user = await requireUser(request, reply); if (!user) return;
+    if (!user.centerId || !(await authorize(user.id, 'attendance.view', { centerId: user.centerId }))) return reply.code(403).send({ error: 'FORBIDDEN' });
+    if (['STUDENT', 'GUARDIAN'].includes(user.role)) return reply.code(403).send({ error: 'FORBIDDEN' });
+    const query = z.object({ date: calendarDate.optional(), days: z.coerce.number().int().min(1).max(90).optional(), threshold: z.coerce.number().int().min(2).max(20).optional() }).strict().safeParse(request.query);
+    if (!query.success) return reply.code(422).send({ error: 'INVALID_SELECTION' });
+    const date = query.data.date || centerDate();
+    const days = query.data.days ?? 14;
+    const threshold = query.data.threshold ?? 3;
+    const windowFrom = shiftCalendarDate(date, -(days - 1));
+    const groups = await prisma.group.findMany({ where: assignedGroupScope(user), select: { id: true, grade: true }, orderBy: [{ grade: 'asc' }, { id: 'asc' }] });
+    const groupIds = groups.map((group) => group.id);
+    if (!groupIds.length) return { ...buildFollowUp({ date, days, threshold, rows: [], students: [], groups: [] }), groups: [], basis: 'CURRENT_ENROLLMENTS' };
+    const [enrollments, rows] = await Promise.all([
+      prisma.enrollment.findMany({ where: { groupId: { in: groupIds }, student: { centerId: user.centerId } }, select: { student: { select: { id: true, name: true, phone: true, parent: true } } } }),
+      prisma.attendance.findMany({ where: { groupId: { in: groupIds }, date: { gte: windowFrom, lte: date }, student: { centerId: user.centerId } }, select: { studentId: true, groupId: true, date: true, status: true } }),
+    ]);
+    const students = [...new Map(enrollments.map((row) => [row.student.id, row.student])).values()];
+    return { ...buildFollowUp({ date, days, threshold, rows, students, groups }), groups, basis: 'CURRENT_ENROLLMENTS' };
   });
 
   app.post('/api/center/attendance', async (request, reply) => {
