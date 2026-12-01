@@ -7,16 +7,19 @@ const source = html.slice(html.indexOf('var ACTIVITY = {'), html.indexOf('/* ACT
 
 function fixture(permitted = true) {
   const requests: any[] = [];
+  const switches: string[] = [];
   const ctx: any = {
-    STATE: { currentUser: { id: 'one' }, sessionEpoch: 1, activeView: 'activity' },
+    STATE: { currentUser: { id: 'one' }, sessionEpoch: 1, activeView: 'dashboard' },
+    switches,
     canNavigate: () => permitted,
+    switchView: (view: string) => { switches.push(view); ctx.STATE.activeView = view; },
     safeText: (value: any) => String(value === null || value === undefined ? '' : value),
     document: { getElementById: () => null },
     api: (url: string) => new Promise((resolve, reject) => requests.push({ url, resolve, reject })),
   };
   vm.createContext(ctx);
   vm.runInContext(source, ctx);
-  return { ctx, requests };
+  return { ctx, requests, switches };
 }
 
 describe('activity log client', () => {
@@ -125,6 +128,33 @@ describe('activity log client', () => {
     await failingRequest;
     expect(failing.ctx.activityRecentHtml()).toContain('تعذر تحميل آخر النشاط.');
     expect(failing.ctx.activityRecentHtml()).toContain('إعادة المحاولة');
+  });
+
+  it('opens one record history from a student and can return to the whole log', async () => {
+    const { ctx, requests, switches } = fixture();
+    const pending = ctx.activityFor('Student', 1042, 'أحمد');
+    expect(switches).toEqual(['activity']);
+    expect(ctx.ACTIVITY.entity).toBe('Student');
+    expect(ctx.ACTIVITY.entityId).toBe('1042');
+    expect(ctx.ACTIVITY.entityLabel).toBe('أحمد');
+    expect(requests[0].url).toContain('entity=Student');
+    expect(requests[0].url).toContain('entityId=1042');
+    requests[0].resolve({ items: [], total: 0, page: 1 });
+    await pending;
+    ctx.activityPreset('clear');
+    expect(ctx.ACTIVITY.entity).toBe('');
+    expect(ctx.ACTIVITY.entityId).toBe('');
+    expect(ctx.ACTIVITY.entityLabel).toBe('');
+    expect(requests[1].url).not.toContain('entity=');
+  });
+
+  it('keeps a record filter out of the way of the date filters', async () => {
+    const { ctx } = fixture();
+    ctx.ACTIVITY.entity = 'Student'; ctx.ACTIVITY.entityId = '77';
+    ctx.activityFilter('from', '2026-12-01');
+    expect(ctx.activityQuery()).toContain('from=2026-12-01');
+    expect(ctx.activityQuery()).toContain('entityId=77');
+    expect(ctx.activityQuery().indexOf('page=1')).toBeGreaterThan(-1);
   });
 
   it('turns the quick ranges into calendar days without drifting', () => {
