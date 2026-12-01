@@ -10,6 +10,25 @@ export function centerDate(now: Date = new Date(), timeZone: string = CENTER_TIM
 
 export const centerMonth = (now: Date = new Date(), timeZone: string = CENTER_TIME_ZONE) => centerDate(now, timeZone).slice(0, 7);
 
+/** UTC instants for the first and last moment of a calendar day in the center's time zone. */
+export function centerDayBounds(date: string, timeZone: string = CENTER_TIME_ZONE): { start: Date; end: Date } | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!match) return null;
+  const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const offsetAt = (utcNoon: number) => {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(utcNoon));
+    const get = (type: string) => Number(parts.find((part) => part.type === type)?.value ?? 0);
+    const asIfUtc = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour') % 24, get('minute'), get('second'));
+    return asIfUtc - Math.floor(utcNoon / 1000) * 1000;
+  };
+  const dayStart = (y: number, m: number, d: number) => Date.UTC(y, m - 1, d) - offsetAt(Date.UTC(y, m - 1, d, 12));
+  const next = new Date(Date.UTC(year, month - 1, day + 1));
+  const start = dayStart(year, month, day);
+  const end = dayStart(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate()) - 1;
+  return { start: new Date(start), end: new Date(end) };
+}
+
 /**
  * Payments add up. A second partial payment completes the month instead of replacing the first one.
  * `due` is what the student owes after any real discount.
