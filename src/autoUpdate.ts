@@ -8,6 +8,7 @@ const stateSchema = z.object({
   state: z.enum(['starting','waiting','checking','up_to_date','backing_up','installing','applying_schema','restarting','updated','blocked','rolling_back','rolled_back','manual_recovery','disabled']),
   currentCommit: z.string().regex(/^[a-f0-9]{40}$/).optional(), availableCommit: z.string().regex(/^[a-f0-9]{40}$/).optional(),
   checkedAt: z.string().datetime().optional(), updatedAt: z.string().datetime().optional(), nextCheckAt: z.string().datetime().nullable().optional(),
+  dailyBackupEnabled: z.boolean().optional(), lastBackupAt: z.string().datetime().optional(), backupState: z.enum(['ready','failed']).optional(),
   failureStage: z.enum(['checking','backup','checkout','install','schema','build','restart']).optional(),
 });
 export function registerAutoUpdateRoutes(app: FastifyInstance) {
