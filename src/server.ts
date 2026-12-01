@@ -1,6 +1,7 @@
 import { calendarDate } from './dateInput.js';
 import { centerDate, centerDayBounds, centerMonth, effectiveSubscriptionStatus, paidFeesWithoutPayment, paymentOutcome, scanAttendanceStatus } from './businessRules.js';
-import { assertLearningSchemaReady } from './schemaReadiness.js';
+import { assertLearningSchemaReady, paymentAdjustmentReady } from './schemaReadiness.js';
+import { registerPaymentAdjustmentRoutes, mayAdjustPayments, netPaidAmount } from './paymentAdjustments.js';
 import { registerNotificationRoutes } from './notifications.js';
 import Fastify from 'fastify';
 import { registerAutoUpdateRoutes } from './autoUpdate.js';
@@ -899,8 +900,28 @@ export function buildApp() {
       orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
       ...(query.page ? { skip: (query.page - 1) * query.pageSize, take: query.pageSize } : { take: query.limit }),
     });
-    if (query.page) return { payments, total: await prisma.payment.count({ where }), page: query.page, pageSize: query.pageSize };
-    return { payments };
+    // Refunds and corrections are listed next to the payment they belong to, never folded into its amount.
+    const adjustmentReady = await paymentAdjustmentReady(prisma);
+    const adjustmentRows = adjustmentReady && payments.length
+      ? await prisma.paymentAdjustment.findMany({
+        where: { centerId: user.centerId, paymentId: { in: payments.map((row) => row.id) } },
+        select: { paymentId: true, kind: true, amount: true, reason: true, createdAt: true, createdBy: { select: { name: true } } },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      })
+      : [];
+    const byPayment = new Map<string, typeof adjustmentRows>();
+    for (const row of adjustmentRows) byPayment.set(row.paymentId, [...(byPayment.get(row.paymentId) || []), row]);
+    const paymentsWithAdjustments = payments.map((payment) => {
+      const rows = byPayment.get(payment.id) || [];
+      return {
+        ...payment,
+        netPaid: netPaidAmount(payment.amount, rows.map((row) => row.amount)),
+        adjustments: rows.map((row) => ({ kind: row.kind, amount: row.amount, reason: row.reason, createdAt: row.createdAt, postedBy: row.createdBy?.name || null })),
+      };
+    });
+    const capabilities = { adjustPayments: adjustmentReady && mayAdjustPayments(user.role), adjustmentsReady: adjustmentReady };
+    if (query.page) return { payments: paymentsWithAdjustments, total: await prisma.payment.count({ where }), page: query.page, pageSize: query.pageSize, capabilities };
+    return { payments: paymentsWithAdjustments, capabilities };
   });
 
   // QUICK SCAN RECEPTION KIOSK
@@ -980,6 +1001,7 @@ export function buildApp() {
   registerKioskStudentRoutes(app);
   registerExamRoutes(app);
   registerNotificationRoutes(app);
+  registerPaymentAdjustmentRoutes(app);
 
   // SESSIONS STATUS PATCH
   app.patch('/api/center/sessions/:id', async (request, reply) => {
@@ -1030,4 +1052,4 @@ if (process.env.NODE_ENV !== 'test') {
     await prisma.$disconnect().catch(() => undefined);
     process.exit(1);
   });
-}
+      }
