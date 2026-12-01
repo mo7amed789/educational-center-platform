@@ -3120,10 +3120,20 @@ function drawStudentsDirectory() {
     </div>`;
 }
 
+/* A group badge has to tell two groups of the same grade apart, so it carries the
+   lesson time, and the days when the group has them. */
+function groupBadgeText(group, fallbackId) {
+  if (!group) return { label: '#' + fallbackId, title: '' };
+  var grade = group.grade || ('#' + (group.id == null ? fallbackId : group.id));
+  var time = group.time ? ' · ' + group.time : '';
+  var days = Array.isArray(group.days) ? group.days.join(' ، ') : (group.days || '');
+  return { label: grade + time, title: days };
+}
 function renderStudentDirectoryRow(student) {
   var groups = (student.enrollments || []).map(function(enrollment) {
     var group = STATE.groups.find(function(item) { return item.id === enrollment.groupId; });
-    return `<span class="badge badge-neutral">${safeText(group ? group.grade : '#' + enrollment.groupId)}</span>`;
+    var badge = groupBadgeText(group, enrollment.groupId);
+    return `<span class="badge badge-neutral"${badge.title ? ' title="' + safeText(badge.title) + '"' : ''}>${safeText(badge.label)}</span>`;
   }).join(' ');
   var phone = whatsappNumber(student.parent);
   var id = Number(student.id);
