@@ -33,4 +33,15 @@ No real database, deployment, financial operation or account setting was changed
 
 The bundle was based on main commit c219c38 and is now in main: pull request #41 merged as e5277ea after both CI checks passed. A normal git pull on main gets all of it. No schema change is included, so no db:push is needed.
 
+## Merged after this bundle
+
+Each of these is in main and needs no schema change, so one git pull gets them all.
+
+- #42: the activity log (سجل النشاط) itself, with Arabic action labels, date and action filters and 50-row paging.
+- #43: quick ranges (اليوم، آخر 7 أيام، آخر 30 يوماً) and a recent-activity panel on the dashboard.
+- #44: one record's history from the pupil card, with an entity/entityId filter on the log API and a chip back to the whole log.
+- #45: fix for the pupil card's history button, which never ran because of how its handler was built.
+- #46: the same record history one click from any log row, with Arabic record names.
+- #47: staff-entered text (teacher names, grades, times, rooms) is escaped before it reaches the page.
+
 If you apply a saved patch instead, use a clean checkout of that base, run git apply --check before git apply, then install existing dependencies and run npm run build, npm test and node --test tests/daily-ux.node.cjs. Do not apply it to a folder with uncommitted edits, reset a database, or run schema commands against a real database as part of patch application.
