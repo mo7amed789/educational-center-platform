@@ -2052,7 +2052,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
       <div class="sidebar-avatar" id="sidebarAvatar">م</div>
       <div class="sidebar-user-info">
         <span class="sidebar-user-name" id="sidebarUserName">مدير السنتر</span>
-        <span class="sidebar-user-role" id="sidebarUserRole">Center Owner</span>
+        <span class="sidebar-user-role" id="sidebarUserRole">مالك المركز</span>
       </div>
     </div>
     <button class="icon-btn" onclick="logoutSession()" title="تسجيل الخروج">
@@ -2422,8 +2422,8 @@ function initSession(user) {
   STUDENT_REPORT = newStudentReport();
   
   document.getElementById('sidebarUserName').textContent = user.name;
-  document.getElementById('sidebarAvatar').textContent = user.name ? user.name[0] : 'U';
-  document.getElementById('sidebarUserRole').textContent = role;
+  document.getElementById('sidebarAvatar').textContent = user.name ? user.name[0] : 'م';
+  document.getElementById('sidebarUserRole').textContent = roleLabel(role);
 
   ATTENDANCE_PAGE = newAttendancePage();
   PARENT_REPORT = newParentReport();
@@ -2651,6 +2651,10 @@ function arabicNumber(value) {
   return Number(value || 0).toLocaleString('ar-EG');
 }
 /* ARABIC FORMATTING END */
+/* ROLE LABELS */
+var ROLE_LABELS = { SUPER_ADMIN: 'مدير النظام', CENTER_OWNER: 'مالك المركز', CENTER_ADMIN: 'مدير المركز', BRANCH_ADMIN: 'مدير فرع', RECEPTIONIST: 'استقبال', ACCOUNTANT: 'محاسب', TEACHER: 'مدرس', STUDENT: 'طالب', GUARDIAN: 'ولي أمر' };
+function roleLabel(role) { return ROLE_LABELS[role] || role; }
+/* ROLE LABELS END */
 
 function renderActiveView() {
   var container = document.getElementById('appMain');
@@ -2682,7 +2686,7 @@ function renderActiveView() {
 
 /* ACTIVITY LOG VIEW */
 var ACTIVITY = { from: '', to: '', action: '', entity: '', entityId: '', entityLabel: '', page: 1, pageSize: 50, items: [], total: 0, loaded: false, loading: false, error: '', sequence: 0 };
-var ACTIVITY_ROLES = { SUPER_ADMIN: 'مدير النظام', CENTER_OWNER: 'مالك المركز', CENTER_ADMIN: 'مدير المركز', BRANCH_ADMIN: 'مدير فرع', RECEPTIONIST: 'استقبال', ACCOUNTANT: 'محاسب', TEACHER: 'مدرس', STUDENT: 'طالب', GUARDIAN: 'ولي أمر' };
+var ACTIVITY_ROLES = ROLE_LABELS;
 var ACTIVITY_ACTION_GROUPS = [
   ['', 'كل الإجراءات'], ['auth.', 'الدخول والحساب'], ['students.', 'الطلاب'], ['teachers.', 'المدرسون'],
   ['groups.', 'المجموعات'], ['classrooms.', 'القاعات'], ['sessions.', 'الحصص'], ['attendance.', 'الحضور'],
