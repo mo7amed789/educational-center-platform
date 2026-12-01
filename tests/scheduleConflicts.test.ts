@@ -59,10 +59,20 @@ describe('GET /api/center/schedule/conflicts', () => {
   // Unique per run so the suite is re-runnable and never collides with a
   // parallel suite sharing the same test database.
   const run = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
-  const base = 960000 + Math.floor(Math.random() * 20000);
-  const groupIds = [base, base + 1, base + 2];
+  // Other suites share this database and a few of them use fixed ids in this
+  // band, so beforeAll picks a range that is actually free.
+  let groupIds: number[] = [];
 
   beforeAll(async () => {
+    let base = 0;
+    for (let attempt = 0; attempt < 25 && !base; attempt += 1) {
+      const candidate = 960000 + Math.floor(Math.random() * 20000);
+      const taken = await prisma.group.count({ where: { id: { in: [candidate, candidate + 1, candidate + 2] } } })
+        + await prisma.teacher.count({ where: { id: { in: [candidate + 100, candidate + 101] } } });
+      if (taken === 0) base = candidate;
+    }
+    if (!base) throw new Error('could not find a free fixture id range');
+    groupIds = [base, base + 1, base + 2];
     center = (await prisma.center.create({ data: { slug: `room-conflict-a-${run}`, name: 'Room Center' } })).id;
     foreignCenter = (await prisma.center.create({ data: { slug: `room-conflict-b-${run}`, name: 'Other Center' } })).id;
     branch = (await prisma.branch.create({ data: { centerId: center, name: 'Main' } })).id;
