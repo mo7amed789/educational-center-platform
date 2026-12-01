@@ -6,6 +6,7 @@ import { authorize } from './authorization.js';
 import { calendarDate } from './dateInput.js';
 import { prisma } from './prisma.js';
 import { assignedGroupScope, isBranchBound } from './resourceScopes.js';
+import { attendanceState, dayStateFromSessions, dayStatusFromSessions } from './sessionAttendance.js';
 
 // The existing attendance identity is student + group + date, not a timed lesson.
 const id = z.number().int().positive().max(2147483647);
@@ -44,6 +45,18 @@ async function selectedGroup(client: Prisma.TransactionClient, user: User, group
     ...(user.role === 'TEACHER' ? { teacher: { userId: user.id, centerId: user.centerId } } : {}),
     ...(['STUDENT', 'GUARDIAN'].includes(user.role) ? { enrollments: { some: { student: pupilScope(user) } } } : {}),
   }, select: { id: true, grade: true, time: true } });
+}
+
+
+/** Session marks for one group and day, or nothing when that table is not there yet. */
+async function sessionMarksForDay(client: Prisma.TransactionClient, groupId: number, date: string) {
+  try {
+    return await client.sessionAttendance.findMany({ where: { groupId, date }, select: { studentId: true, status: true } });
+  } catch (error) {
+    const code = (error as { code?: unknown })?.code;
+    if (code === 'P2021' || code === 'P2022' || (error as { name?: unknown })?.name === 'PrismaClientValidationError') return [];
+    throw error;
+  }
 }
 
 export function registerSelectedAttendanceRoutes(app: FastifyInstance) {
@@ -97,7 +110,22 @@ export function registerSelectedAttendanceRoutes(app: FastifyInstance) {
       const students = await tx.student.findMany({ where: { ...pupilScope(user), enrollments: { some: { groupId } } },
         select: { id: true, name: true, attendance: { where: { groupId, date }, select: { status: true } } }, orderBy: [{ name: 'asc' }, { id: 'asc' }],
       });
-      return { group, date, students: students.map((student) => ({ id: student.id, name: student.name, code: `STUDENT:${student.id}`, status: student.attendance[0]?.status || null })) };
+      // Per-session marks decide their own date, so a student marked lesson by
+      // lesson shows once here with the day that comes out of those marks.
+      const sessionMarks = await sessionMarksForDay(tx, groupId, date);
+      const marksByStudent = new Map<number, string[]>();
+      for (const mark of sessionMarks) {
+        const list = marksByStudent.get(mark.studentId);
+        if (list) list.push(mark.status); else marksByStudent.set(mark.studentId, [mark.status]);
+      }
+      return { group, date, students: students.map((student) => {
+        const marks = marksByStudent.get(student.id);
+        if (marks?.length) {
+          const states = marks.map((status) => attendanceState(status));
+          return { id: student.id, name: student.name, code: `STUDENT:${student.id}`, status: dayStatusFromSessions(states), state: dayStateFromSessions(states), source: 'session' as const, sessions: marks.length };
+        }
+        return { id: student.id, name: student.name, code: `STUDENT:${student.id}`, status: student.attendance[0]?.status || null, source: student.attendance[0] ? 'day' as const : null, sessions: 0 };
+      }) };
     });
     if (!result) return reply.code(404).send({ error: 'GROUP_NOT_FOUND' });
     return result;
@@ -133,4 +161,4 @@ export function registerSelectedAttendanceRoutes(app: FastifyInstance) {
       return { success: true, ...result };
     });
   }
-      }
+}
