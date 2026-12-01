@@ -12,6 +12,7 @@ import rateLimit from '@fastify/rate-limit';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { studentSearchWhere } from './studentSearch.js';
+import { summarizeGroupAttendance } from './attendanceBreakdown.js';
 import { prisma } from './prisma.js';
 import { branchScope, assignedGroupScope, studentScope, teacherScope, branchForWrite, registerBranchScopeGuard, isBranchBound } from './resourceScopes.js';
 import { findRoomConflicts } from './scheduleConflicts.js';
@@ -350,6 +351,30 @@ export function buildApp() {
       const collected = await tx.payment.aggregate({ where: { student: { centerId: user.centerId! }, group: assignedGroupScope(user), month }, _sum: { amount: true } });
       const overdue = await tx.subscription.count({ where: { student: { centerId: user.centerId! }, group: assignedGroupScope(user), month, OR: [{ status: 'overdue' }, { status: { in: ['pending', 'partial'] }, dueOn: { lt: centerDate() } }] } });
       return { ...operational, overdue, collected: collected._sum.amount || 0, unrecordedPaid, subscriptions: countRows(subscriptions), financialBasis: 'subscription_status_totals', revenue: { amount: revenue._sum.amount || 0, discount: revenue._sum.discount || 0 } };
+    });
+  });
+
+  // Month-to-date attendance per group, so the reports screen can point at the group that needs attention.
+  app.get('/api/center/reports/attendance-by-group', async (request, reply) => {
+    const user = await requireUser(request, reply); if (!user) return;
+    if (!user.centerId || !(await authorize(user.id, 'reports.view', { centerId: user.centerId }))) return reply.code(403).send({ error: 'FORBIDDEN' });
+    const query = z.object({ month: financeMonth.optional() }).parse(request.query);
+    const month = query.month || centerMonth();
+    return prisma.$transaction(async (tx) => {
+      const scope = assignedGroupScope(user);
+      const [groups, attendance, enrolled] = await Promise.all([
+        tx.group.findMany({ where: scope, select: { id: true, grade: true, time: true, course: { select: { name: true } }, teacher: { select: { name: true } } }, orderBy: { id: 'asc' } }),
+        tx.attendance.groupBy({ by: ['groupId', 'status'], where: { group: scope, date: { startsWith: month + '-' } }, orderBy: { groupId: 'asc' }, _count: { _all: true } }),
+        tx.enrollment.groupBy({ by: ['groupId'], where: { group: scope }, _count: { _all: true } }),
+      ]);
+      return {
+        month,
+        rows: summarizeGroupAttendance(
+          groups,
+          attendance.map((row) => ({ groupId: row.groupId, status: row.status, count: row._count._all })),
+          enrolled.map((row) => ({ groupId: row.groupId, count: row._count._all })),
+        ),
+      };
     });
   });
 
