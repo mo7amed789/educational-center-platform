@@ -256,6 +256,8 @@ model Payment {
   amount    Int
   status    String   @default("paid")
   reference String?
+  // How this record came to exist: recorded at the desk, or created from a month already marked paid.
+  source    String   @default("manual")
   createdAt DateTime @default(now())
   student   Student  @relation(fields: [studentId], references: [id], onDelete: Restrict)
   group     Group    @relation(fields: [groupId], references: [id], onDelete: Restrict)
