@@ -2,9 +2,10 @@ import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import { mkdir, open, readFile, writeFile, rename, rm, copyFile } from 'node:fs/promises';
+import { mkdir, open, readFile, writeFile, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { PrismaClient } from '@prisma/client';
+import { backupSqlite, restoreSqlite } from './sqlite-backup.mjs';
+import { createDailyBackup } from './daily-backup.mjs';
 import { createUpdater, sqlitePath, updateInterval } from './update-core.mjs';
 
 const exec = promisify(execFile), root = process.cwd();
@@ -21,7 +22,8 @@ try {
   catch (error) { if (error.code !== 'ESRCH') throw error; await rm(lockPath); }
 } catch (error) { if (error.code !== 'ENOENT') throw error; }
 const lock = await open(lockPath, 'wx'); await lock.writeFile(JSON.stringify({ pid: process.pid })); await lock.close();
-let child, instanceId, updating, quitting = false, state = { enabled: process.env.AUTO_UPDATE_ENABLED === 'true', state: 'starting' };
+let child, instanceId, updating, quitting = false, state = { enabled: process.env.AUTO_UPDATE_ENABLED === 'true', state: 'starting', dailyBackupEnabled: process.env.DAILY_BACKUP_ENABLED === 'true' };
+try { const previous = JSON.parse(await readFile(statePath, 'utf8')); if (typeof previous.lastBackupAt === 'string') state.lastBackupAt = previous.lastBackupAt; } catch {}
 const interval = updateInterval(process.env.AUTO_UPDATE_INTERVAL_MINUTES);
 async function status(patch) {
   state = { ...state, ...patch };
@@ -56,17 +58,9 @@ async function command(file, args) {
   return result.stdout;
 }
 const git = args => command('git', args), npm = args => command(process.execPath, [npmCli, ...args]);
-async function backup() {
-  const filename = path.join(directory, 'backup-' + Date.now() + '-' + randomUUID() + '.db');
-  const client = new PrismaClient({ datasources: { db: { url: 'file:' + database } } });
-  try { await client.$executeRaw`VACUUM INTO ${filename}`; } finally { await client.$disconnect(); }
-  return filename;
-}
-async function restore(filename) {
-  // The managed app is stopped and the backup connection is closed before restoring.
-  await rm(database + '-wal', { force: true }); await rm(database + '-shm', { force: true });
-  await copyFile(filename, database + '.restore'); await rename(database + '.restore', database);
-}
+const backup = () => backupSqlite(database, directory);
+const restore = filename => restoreSqlite(database, filename);
+const dailyBackup = createDailyBackup({ enabled: process.env.DAILY_BACKUP_ENABLED === 'true', lastBackupAt: state.lastBackupAt, backup, status });
 const check = createUpdater({ git, npm, start, stop, health, backup, restore, status });
 async function shutdown() {
   if (quitting) return; quitting = true;
@@ -80,6 +74,8 @@ try {
   if (!state.enabled) await status({ state: 'disabled' });
   else await status({ state: 'waiting' });
   while (!quitting) {
+    updating = dailyBackup(); await updating; updating = null;
+    if (quitting) break;
     if (state.enabled) { updating = check(); const result = await updating; updating = null; if (['rolled_back', 'manual_recovery'].includes(result.state)) state.enabled = false; }
     await status({ nextCheckAt: state.enabled ? new Date(Date.now() + interval).toISOString() : null });
     await new Promise(resolve => setTimeout(resolve, interval));
@@ -88,4 +84,4 @@ try {
   console.error('[launcher]', error.message);
   await status({ state: 'manual_recovery', enabled: false, message: 'LAUNCHER_STOPPED' }).catch(() => {});
   await stop().catch(() => {}); await rm(lockPath, { force: true }); process.exitCode = 1;
-    }
+}
