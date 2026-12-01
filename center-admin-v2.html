@@ -3893,6 +3893,38 @@ function reportsMonthQuery() {
   return STATE.reportsMonth ? '?month=' + encodeURIComponent(STATE.reportsMonth) : '';
 }
 
+/* The month picker is a plain select of Arabic month names. The browser's native
+   month widget renders "November 2026" in English inside an Arabic page. */
+var ARABIC_MONTH_NAMES = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+
+function arabicMonthLabel(month) {
+  var match = /^(\d{4})-(\d{2})$/.exec(String(month || ''));
+  if (!match) return String(month || '');
+  return ARABIC_MONTH_NAMES[Number(match[2]) - 1] + ' ' + match[1];
+}
+
+function reportsMonthChoices(selected) {
+  var today = localReportDate();
+  var year = Number(today.slice(0, 4)), monthIndex = Number(today.slice(5, 7)) - 1;
+  var months = [];
+  for (var back = 0; back < 15; back++) {
+    var date = new Date(year, monthIndex - back, 1);
+    months.push(date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0'));
+  }
+  if (selected && months.indexOf(selected) < 0) months.unshift(selected);
+  return months;
+}
+
+function reportsMonthOptions(selected) {
+  return reportsMonthChoices(selected).map(function(value) {
+    return '<option value="' + value + '"' + (value === selected ? ' selected' : '') + '>' + safeText(arabicMonthLabel(value)) + '</option>';
+  }).join('');
+}
+
+function reportNumber(value) {
+  return Number(value || 0).toLocaleString('ar-EG');
+}
+
 function renderReportsView(c) {
   var rep = STATE.reports;
   if (!rep) { c.innerHTML = '<div class="panel">التقرير غير متاح حاليا. أعد تحميل البيانات وتحقق من صلاحيات الحساب.</div>'; return; }
@@ -3900,19 +3932,19 @@ function renderReportsView(c) {
   var statuses = {};
   Object.keys(rep.attendance || {}).forEach(function(key) { statuses[key.toUpperCase()] = (statuses[key.toUpperCase()] || 0) + rep.attendance[key]; });
   var present = (statuses.PRESENT || 0) + (statuses.P || 0), late = (statuses.LATE || 0) + (statuses.L || 0), absent = (statuses.ABSENT || 0) + (statuses.A || 0);
-  var rate = present + late + absent ? Math.round(100 * (present + late) / (present + late + absent)) + '%' : 'لا توجد سجلات كافية';
+  var rate = present + late + absent ? Math.round(100 * (present + late) / (present + late + absent)).toLocaleString('ar-EG') + '٪' : 'لا توجد سجلات كافية';
   var month = STATE.reportsMonth || rep.month || '';
   c.innerHTML = `
-    <div class="view-header"><div class="view-title-group"><h1>التقارير المالية والتشغيلية</h1><p>الشهر: ${safeText(rep.month)}. أرقام من السجلات الحالية، دون افتراض غياب غير مسجل.</p></div></div>
+    <div class="view-header"><div class="view-title-group"><h1>التقارير المالية والتشغيلية</h1><p>الشهر: ${safeText(arabicMonthLabel(rep.month))}. أرقام من السجلات الحالية، دون افتراض غياب غير مسجل.</p></div></div>
     <form class="view-actions" role="search" aria-label="اختيار شهر التقرير" onsubmit="applyReportsMonth(event)">
-      <div class="field"><label for="reportsMonthInput">شهر التقرير</label><input id="reportsMonthInput" type="month" value="${safeText(month)}"></div>
+      <div class="field"><label for="reportsMonthInput">شهر التقرير</label><select id="reportsMonthInput" onchange="applyReportsMonth(event)">${reportsMonthOptions(month)}</select></div>
       <button class="btn btn-secondary" type="submit" id="reportsMonthApply">عرض الشهر</button>
       <button class="btn btn-secondary" type="button" onclick="resetReportsMonth()">الشهر الحالي</button>
     </form>
     ${STATE.reportsError ? `<div class="panel" role="alert"><p id="reportsMonthError" tabindex="-1">${safeText(STATE.reportsError)}</p><button class="btn btn-secondary btn-sm" type="button" onclick="loadReportsForMonth()">إعادة المحاولة</button></div>` : ''}
     <div class="kpi-grid">
-      <div class="kpi-card"><div class="kpi-header"><span class="kpi-title">قيمة الاشتراكات (مسدد / جزئي)</span></div><div class="kpi-value">${financial ? rep.revenue.amount.toLocaleString() + ' ج.م' : 'غير متاحة'}</div><div class="kpi-footer">مؤشر اشتراكات، وليس كشف تحصيل نقدي معتمدا</div></div>
-      <div class="kpi-card"><div class="kpi-header"><span class="kpi-title">خصومات الاشتراكات المسجلة</span></div><div class="kpi-value">${financial ? rep.revenue.discount.toLocaleString() + ' ج.م' : 'غير متاحة'}</div><div class="kpi-footer">نموذج التحصيل والخصومات قيد المراجعة</div></div>
+      <div class="kpi-card"><div class="kpi-header"><span class="kpi-title">قيمة الاشتراكات (مسدد / جزئي)</span></div><div class="kpi-value">${financial ? reportNumber(rep.revenue.amount) + ' ج.م' : 'غير متاحة'}</div><div class="kpi-footer">مؤشر اشتراكات، وليس كشف تحصيل نقدي معتمدا</div></div>
+      <div class="kpi-card"><div class="kpi-header"><span class="kpi-title">خصومات الاشتراكات المسجلة</span></div><div class="kpi-value">${financial ? reportNumber(rep.revenue.discount) + ' ج.م' : 'غير متاحة'}</div><div class="kpi-footer">نموذج التحصيل والخصومات قيد المراجعة</div></div>
       <div class="kpi-card"><div class="kpi-header"><span class="kpi-title">معدل الحضور المسجل للشهر</span></div><div class="kpi-value" style="font-size:24px">${safeText(rate)}</div><div class="kpi-footer">الحاضر والمتأخر من الحاضر والمتأخر والغائب المسجل</div></div>
     </div>
     <section id="reportsBreakdown" aria-label="الحضور حسب المجموعة" style="margin-top:18px"></section>`;
@@ -4010,7 +4042,7 @@ function drawReportsBreakdown() {
   var worst = withRecords.length ? withRecords[0] : null;
   c.innerHTML = `<div class="panel" style="padding:0;overflow:hidden">
       <div style="padding:18px 18px 0">
-        <h2 class="panel-title" style="margin:0 0 6px">الحضور حسب المجموعة — ${safeText(state.month)}</h2>
+        <h2 class="panel-title" style="margin:0 0 6px">الحضور حسب المجموعة — ${safeText(arabicMonthLabel(state.month))}</h2>
         <p class="monthly-note">من سجلات الحضور المسجلة لهذا الشهر فقط. النسبة = الحاضر والمتأخر من الحاضر والمتأخر والغائب؛ بعذر لا تدخل في النسبة.</p>
         ${worst ? `<p class="monthly-note">الأقل حضوراً: <strong>${safeText(worst.grade)}</strong>${worst.time ? ' · ' + safeText(worst.time) : ''} — ${n(worst.rate)}٪</p>` : '<p class="monthly-note">لم يُسجل حضور لأي مجموعة في هذا الشهر بعد.</p>'}
       </div>
