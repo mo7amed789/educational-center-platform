@@ -7,7 +7,7 @@ import { centerMonth } from '../src/businessRules.js';
 
 describe('finance permission boundaries on non-finance workflows', () => {
   // Helpers these view slices call but that live elsewhere in the page script.
-  const pageStubs = "var localReportDate = function() { return '2026-11-29'; }; var canNavigate = function() { return true; }; var closeCommandPalette = function() {};";
+  const pageStubs = "var localReportDate = function() { return '2026-11-29'; }; var canNavigate = function() { return true; }; var closeCommandPalette = function() {}; var reportsMonthQuery = function() { return ''; }; var document = { getElementById: function() { return null; } }; var api = function() { return Promise.resolve({ rows: [] }); };";
   const app = buildApp(); const id = 960001; const month = centerMonth();
   let center: string; const cookies: Record<string, string> = {}, users: Record<string, string> = {};
   beforeAll(async () => {
@@ -94,7 +94,7 @@ describe('finance permission boundaries on non-finance workflows', () => {
   });
   it('renders recorded attendance instead of a fixed report percentage', () => {
     const html = readFileSync('center-admin-v2.html', 'utf8'), start = html.indexOf('function renderReportsView(c)'), end = html.indexOf('/* 10. STAFF', start);
-    const output = { innerHTML: '' }; new Function('STATE', 'safeText', html.slice(start, end) + '; renderReportsView(arguments[2]);')({ reports: { month: '2026-11', financialVisible: true, revenue: { amount: 0, discount: 0 }, attendance: { PRESENT: 1, ABSENT: 1 } } }, String, output);
+    const output = { innerHTML: '' }; new Function('STATE', 'safeText', pageStubs + html.slice(start, end) + '; renderReportsView(arguments[2]);')({ reports: { month: '2026-11', financialVisible: true, revenue: { amount: 0, discount: 0 }, attendance: { PRESENT: 1, ABSENT: 1 } } }, String, output);
     expect(output.innerHTML).toContain('50%'); expect(output.innerHTML).not.toContain('91.4%'); expect(output.innerHTML).not.toContain('42,850');
   });
   it('retains a real zero rather than inventing demo revenue or active lessons', () => {
