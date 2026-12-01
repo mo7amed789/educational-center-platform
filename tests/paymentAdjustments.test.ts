@@ -139,11 +139,11 @@ describe('POST /api/center/payments/:id/adjustments', () => {
     const url = `/api/center/payments?studentId=${ids.student}&groupId=${ids.group}`;
     const owner = await app.inject({ method: 'GET', url, headers: { cookie: cookies.owner } });
     const body = owner.json();
-    expect(body.capabilities).toEqual({ adjustPayments: true, adjustmentsReady: true });
+    expect(body.capabilities).toEqual({ adjustPayments: true, adjustmentsReady: true, paymentSource: true });
     expect(body.payments[0]).toMatchObject({ amount: 500, netPaid: 0 });
     expect(body.payments[0].adjustments.map((row: { kind: string; amount: number }) => [row.kind, row.amount])).toEqual([['CORRECTION', 300], ['REFUND', 200]]);
     const accountant = (await app.inject({ method: 'GET', url, headers: { cookie: cookies.acct } })).json();
-    expect(accountant.capabilities).toEqual({ adjustPayments: false, adjustmentsReady: true });
+    expect(accountant.capabilities).toEqual({ adjustPayments: false, adjustmentsReady: true, paymentSource: true });
     expect(accountant.payments[0].netPaid).toBe(0);
   });
 });

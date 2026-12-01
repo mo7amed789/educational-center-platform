@@ -1,6 +1,6 @@
 import { calendarDate } from './dateInput.js';
 import { centerDate, centerDayBounds, centerMonth, effectiveSubscriptionStatus, paidFeesWithoutPayment, paymentOutcome, scanAttendanceStatus } from './businessRules.js';
-import { assertLearningSchemaReady, paymentAdjustmentReady } from './schemaReadiness.js';
+import { assertLearningSchemaReady, paymentAdjustmentReady, paymentSourceReady } from './schemaReadiness.js';
 import { registerPaymentAdjustmentRoutes, mayAdjustPayments, netPaidAmount } from './paymentAdjustments.js';
 import { registerNotificationRoutes } from './notifications.js';
 import Fastify from 'fastify';
@@ -380,19 +380,21 @@ export function buildApp() {
   // Owner/admin only. Creates payment records for fees marked paid that have none. Preview first, never automatic.
   app.post('/api/center/finance/backfill-payments', async (request, reply) => {
     const user = await requireUser(request, reply); if (!user) return;
-    if (!user.centerId || !['SUPER_ADMIN', 'CENTER_OWNER', 'CENTER_ADMIN'].includes(user.role) || !(await authorize(user.id, 'finance.record_payment', { centerId: user.centerId }))) return reply.code(403).send({ error: 'FORBIDDEN' });
+    // Owner only: he is the one who decides to turn already-marked months into payment records.
+    if (!user.centerId || !['SUPER_ADMIN', 'CENTER_OWNER'].includes(user.role) || !(await authorize(user.id, 'finance.record_payment', { centerId: user.centerId }))) return reply.code(403).send({ error: 'FORBIDDEN' });
     const input = z.object({ month: financeMonth, confirm: z.boolean().default(false), expectedCount: z.coerce.number().int().nonnegative().optional() }).parse(request.body);
+    const sourceReady = await paymentSourceReady(prisma);
     return prisma.$transaction(async (tx) => {
       const where = { student: { centerId: user.centerId! }, group: assignedGroupScope(user), month: input.month };
       const fees = await tx.subscription.findMany({ where: { ...where, status: 'paid' }, select: { studentId: true, groupId: true, month: true, amount: true, discount: true } });
       const recorded = new Set((await tx.payment.findMany({ where, select: { studentId: true, groupId: true, month: true } })).map((row) => `${row.studentId}|${row.groupId}|${row.month}`));
       const rows = paidFeesWithoutPayment(fees, recorded);
       const totalAmount = rows.reduce((sum, row) => sum + row.amount, 0);
-      if (!input.confirm) return { applied: false, month: input.month, count: rows.length, totalAmount };
+      if (!input.confirm) return { applied: false, month: input.month, count: rows.length, totalAmount, source: 'import' };
       if (input.expectedCount !== rows.length) return reply.code(409).send({ error: 'PREVIEW_OUT_OF_DATE', count: rows.length, totalAmount });
-      for (const row of rows) await tx.payment.create({ data: { ...row, status: 'paid', reference: `BACKFILL-${input.month} [from paid fee]` } });
+      for (const row of rows) await tx.payment.create({ data: { ...row, status: 'paid', reference: `BACKFILL-${input.month} [from paid fee]`, ...(sourceReady ? { source: 'import' } : {}) } });
       await tx.auditLog.create({ data: { centerId: user.centerId, userId: user.id, action: 'finance.backfill_payments', entity: 'Payment', metadata: JSON.stringify({ month: input.month, count: rows.length, totalAmount }) } });
-      return { applied: true, month: input.month, count: rows.length, totalAmount };
+      return { applied: true, month: input.month, count: rows.length, totalAmount, source: 'import' };
     });
   });
 
@@ -850,6 +852,7 @@ export function buildApp() {
       reference: z.string().trim().max(100).optional(),
       note: z.string().trim().max(300).optional(),
     }).parse(request.body);
+    const sourceReady = await paymentSourceReady(prisma);
 
     const result = await prisma.$transaction(async (tx) => {
       const enrollment = await tx.enrollment.findFirst({ where: { studentId: input.studentId, groupId: input.groupId, student: { centerId: user.centerId! }, group: assignedGroupScope(user) }, include: { group: { select: { id: true, price: true } } } });
@@ -865,7 +868,7 @@ export function buildApp() {
       const payment = await tx.payment.upsert({
         where: { studentId_groupId_month: { studentId: input.studentId, groupId: input.groupId, month: input.month } },
         update: { amount: outcome.totalPaid, status: 'paid', reference: existingPayment?.reference ? `${existingPayment.reference}; ${reference}`.slice(-300) : reference },
-        create: { studentId: input.studentId, groupId: input.groupId, month: input.month, amount: outcome.totalPaid, status: 'paid', reference },
+        create: { studentId: input.studentId, groupId: input.groupId, month: input.month, amount: outcome.totalPaid, status: 'paid', reference, ...(sourceReady ? { source: 'manual' } : {}) },
       });
       const subscription = await tx.subscription.upsert({
         where: { studentId_groupId_month: { studentId: input.studentId, groupId: input.groupId, month: input.month } },
@@ -894,9 +897,15 @@ export function buildApp() {
       ...(user.role === 'GUARDIAN' ? { guardianLinks: { some: { guardian: { userId: user.id, centerId: user.centerId } } } } : {}),
     };
     const where = { student: studentScope, group: assignedGroupScope(user), ...(query.month ? { month: query.month } : {}), ...(query.studentId ? { studentId: query.studentId } : {}), ...(query.groupId ? { groupId: query.groupId } : {}) };
+    // Never select a column the database may not have yet: the source label is optional.
+    const sourceReady = await paymentSourceReady(prisma);
     const payments = await prisma.payment.findMany({
       where,
-      include: { student: { select: { id: true, name: true } }, group: { select: { id: true, grade: true, price: true } } },
+      select: {
+        id: true, studentId: true, groupId: true, month: true, amount: true, status: true, reference: true, createdAt: true,
+        ...(sourceReady ? { source: true } : {}),
+        student: { select: { id: true, name: true } }, group: { select: { id: true, grade: true, price: true } },
+      },
       orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
       ...(query.page ? { skip: (query.page - 1) * query.pageSize, take: query.pageSize } : { take: query.limit }),
     });
@@ -919,7 +928,7 @@ export function buildApp() {
         adjustments: rows.map((row) => ({ kind: row.kind, amount: row.amount, reason: row.reason, createdAt: row.createdAt, postedBy: row.createdBy?.name || null })),
       };
     });
-    const capabilities = { adjustPayments: adjustmentReady && mayAdjustPayments(user.role), adjustmentsReady: adjustmentReady };
+    const capabilities = { adjustPayments: adjustmentReady && mayAdjustPayments(user.role), adjustmentsReady: adjustmentReady, paymentSource: sourceReady };
     if (query.page) return { payments: paymentsWithAdjustments, total: await prisma.payment.count({ where }), page: query.page, pageSize: query.pageSize, capabilities };
     return { payments: paymentsWithAdjustments, capabilities };
   });

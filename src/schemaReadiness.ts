@@ -47,3 +47,21 @@ export async function paymentAdjustmentReady(client: AdjustmentClient): Promise<
     throw error;
   }
 }
+
+type PaymentClient = { payment: { findFirst: (args: never) => Promise<unknown> } };
+
+/**
+ * The payment source column arrives with a database update. Reading it on a
+ * database that does not have it yet must not break the payments list, so this
+ * probes the column first and the screens fall back to no source label.
+ */
+export async function paymentSourceReady(client: PaymentClient): Promise<boolean> {
+  try {
+    await client.payment.findFirst({ where: { id: '__schema_readiness_probe__' }, select: { source: true } } as never);
+    return true;
+  } catch (error) {
+    const code = (error as { code?: unknown })?.code;
+    if (code === 'P2021' || code === 'P2022' || (error as { name?: unknown })?.name === 'PrismaClientValidationError') return false;
+    throw error;
+  }
+}

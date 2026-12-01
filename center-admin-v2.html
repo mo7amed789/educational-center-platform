@@ -3706,7 +3706,7 @@ function backfillPreview() {
     BACKFILL.count = res.count; BACKFILL.month = month;
     var b = document.getElementById('backfillConfirmBtn');
     if (b) b.style.display = res.count > 0 ? '' : 'none';
-    backfillSay(res.count > 0 ? 'سيتم إنشاء ' + arabicNumber(res.count) + ' سجل دفع بإجمالي ' + arabicNumber(res.totalAmount) + ' ج.م لشهر ' + arabicMonthLabel(month) + '. لم يتم إنشاء شيء بعد.' : 'لا توجد شهور مدفوعة بدون سجل دفع في هذا الشهر.');
+    backfillSay(res.count > 0 ? 'سيتم إنشاء ' + arabicNumber(res.count) + ' سجل دفع بإجمالي ' + arabicNumber(res.totalAmount) + ' ج.م لشهر ' + arabicMonthLabel(month) + '، وتُعلَّم بأن مصدرها استيراد. لم يتم إنشاء شيء بعد.' : 'لا توجد شهور مدفوعة بدون سجل دفع في هذا الشهر.');
   }).catch(function(error) { if(sequence===BACKFILL.sequence&&epoch===STATE.sessionEpoch)backfillSay(error.message || 'تعذر الحساب.'); });
 }
 function backfillConfirm() {
@@ -3777,10 +3777,10 @@ function renderSubscriptionsView(c) {
       </div>
     </div>
 
-    ${['SUPER_ADMIN', 'CENTER_OWNER', 'CENTER_ADMIN'].indexOf(STATE.currentRole) >= 0 ? `
+    ${['SUPER_ADMIN', 'CENTER_OWNER'].indexOf(STATE.currentRole) >= 0 ? `
     <div class="panel" id="backfillPanel" style="margin-bottom:16px">
       <h3 style="margin-top:0">إنشاء سجلات دفع من الشهور المدفوعة</h3>
-      <p class="panel-subtitle">للشهور المسجلة كمدفوعة (مثل الاستيراد من Excel) بدون سجل دفع. يعرض العدد والمبلغ أولاً، ولا ينشئ شيئاً إلا بعد تأكيدك.</p>
+      <p class="panel-subtitle">للشهور المسجلة كمدفوعة (مثل الاستيراد من Excel) بدون سجل دفع. يعرض العدد والمبلغ أولاً، ولا ينشئ شيئاً إلا بعد تأكيدك. السجلات التي تُنشأ من هنا تُعلَّم بأن مصدرها استيراد، وليست تحصيلاً يدوياً.</p>
       <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">
         <div class="field"><label for="backfillMonth">الشهر</label><input id="backfillMonth" type="month" value="${localReportDate().slice(0, 7)}" onchange="backfillReset()"></div>
         <button type="button" class="btn btn-secondary" id="backfillPreviewBtn" onclick="backfillPreview()">معاينة</button>
@@ -3856,7 +3856,8 @@ function adjustmentRowHtml(row) {
   var html = '<article class="learning-day-card" style="margin-bottom:12px"><h3>' + safeText(row.student.name) + ' / ' + safeText(row.group.grade) + '</h3>'
     + '<p>شهر: <bdi>' + safeText(row.month) + '</bdi> · إجمالي مسجل: <strong>' + safeText(row.amount) + ' ج.م</strong></p>'
     + (net !== row.amount ? '<p>الباقي مع السنتر بعد التسويات: <strong>' + safeText(net) + ' ج.م</strong></p>' : '')
-    + '<p class="monthly-note">المرجع المحفوظ: <bdi>' + safeText(row.reference || 'غير مسجل') + '</bdi></p>';
+    + '<p class="monthly-note">المرجع المحفوظ: <bdi>' + safeText(row.reference || 'غير مسجل') + '</bdi></p>'
+    + (row.source ? '<p class="monthly-note">مصدر السجل: ' + (row.source === 'import' ? 'استيراد من شهر مسجل مدفوعاً' : 'تسجيل يدوي في السنتر') + '</p>' : '');
   if (rows.length) {
     html += '<div class="adjustment-list" style="margin-top:8px;border-top:1px dashed var(--border);padding-top:8px">' + rows.map(function(a) {
       return '<div class="adjustment-row" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 0"><span><strong>' + (a.kind === 'CORRECTION' ? 'تصحيح دفعة' : 'استرداد') + '</strong> · <bdi>' + safeText(a.amount) + ' ج.م</bdi><small style="display:block;color:var(--tx-muted)">السبب: ' + safeText(a.reason) + (a.postedBy ? ' · سجّلها ' + safeText(a.postedBy) : '') + '</small></span><time class="monthly-note">' + safeText(new Date(a.createdAt).toLocaleString('ar-EG')) + '</time></div>';
