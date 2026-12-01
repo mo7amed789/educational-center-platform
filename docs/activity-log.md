@@ -27,6 +27,13 @@ any data.
   values are skipped rather than printed as `[object Object]`. Bad JSON shows an
   empty details cell instead of an error.
 
+## One record's history
+
+From a pupil's detail card, "سجل التغييرات على هذا الطالب" opens the log narrowed
+to that record (`entity=Student&entityId=<id>`). The page shows a chip naming the
+pupil and a button back to the whole log. The record filter survives date and
+action filters, and clearing returns to everything.
+
 ## Filters and paging
 
 - `من تاريخ` / `إلى تاريخ` and an action group (prefix such as `students.`).
