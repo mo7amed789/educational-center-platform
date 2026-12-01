@@ -93,9 +93,9 @@ describe('finance permission boundaries on non-finance workflows', () => {
     expect(state.reports).toBeNull(); expect(state.students).toEqual([]); expect(renders).toBe(1);
   });
   it('renders recorded attendance instead of a fixed report percentage', () => {
-    const html = readFileSync('center-admin-v2.html', 'utf8'), start = html.indexOf('function renderReportsView(c)'), end = html.indexOf('/* 10. STAFF', start);
+    const html = readFileSync('center-admin-v2.html', 'utf8'), start = html.indexOf('var ARABIC_MONTH_NAMES'), end = html.indexOf('/* 10. STAFF', start);
     const output = { innerHTML: '' }; new Function('STATE', 'safeText', pageStubs + html.slice(start, end) + '; renderReportsView(arguments[2]);')({ reports: { month: '2026-11', financialVisible: true, revenue: { amount: 0, discount: 0 }, attendance: { PRESENT: 1, ABSENT: 1 } } }, String, output);
-    expect(output.innerHTML).toContain('50%'); expect(output.innerHTML).not.toContain('91.4%'); expect(output.innerHTML).not.toContain('42,850');
+    expect(output.innerHTML).toContain('٥٠٪'); expect(output.innerHTML).not.toContain('91.4%'); expect(output.innerHTML).not.toContain('42,850');
   });
   it('retains a real zero rather than inventing demo revenue or active lessons', () => {
     const html = readFileSync('center-admin-v2.html', 'utf8'); const start = html.indexOf('function renderDashboardView(c)'); const end = html.indexOf('/* 2. STUDENTS VIEW */', start);
