@@ -49,13 +49,13 @@ describe('POST /api/center/finance/backfill-payments', () => {
   });
   it('previews without writing, refuses a stale count, then applies once with an audit entry', async () => {
     const preview = await call('owner', { month: '2026-11' });
-    expect(preview.json()).toEqual({ applied: false, month: '2026-11', count: 1, totalAmount: 150 });
+    expect(preview.json()).toEqual({ applied: false, month: '2026-11', count: 1, totalAmount: 150, source: 'import' });
     expect(await prisma.payment.count({ where: { groupId: 992001 } })).toBe(1);
     expect((await call('owner', { month: '2026-11', confirm: true })).statusCode).toBe(409);
     expect((await call('owner', { month: '2026-11', confirm: true, expectedCount: 5 })).statusCode).toBe(409);
     expect(await prisma.payment.count({ where: { groupId: 992001 } })).toBe(1);
     const applied = await call('owner', { month: '2026-11', confirm: true, expectedCount: 1 });
-    expect(applied.json()).toEqual({ applied: true, month: '2026-11', count: 1, totalAmount: 150 });
+    expect(applied.json()).toEqual({ applied: true, month: '2026-11', count: 1, totalAmount: 150, source: 'import' });
     expect((await prisma.payment.findUnique({ where: { studentId_groupId_month: { studentId: 992001, groupId: 992001, month: '2026-11' } } }))?.amount).toBe(150);
     expect(await prisma.payment.count({ where: { studentId: 992003 } })).toBe(0);
     expect(await prisma.auditLog.count({ where: { centerId, action: 'finance.backfill_payments' } })).toBe(1);
