@@ -18,7 +18,7 @@
 
 ## التشغيل المحلي
 
-المتطلبات: Node.js 20+ وnpm.
+المتطلبات: Node.js 22.12+ وnpm للتطوير وتشغيل الاختبارات. تستخدم CI خط Node.js 22.
 
 ```powershell
 Copy-Item .env.example .env
