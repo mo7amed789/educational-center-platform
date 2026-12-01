@@ -2776,6 +2776,21 @@ function jsArg(value) {
   s = s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
   return "'" + s + "'";
 }
+var ACTIVITY_ENTITIES = { User: 'مستخدم', Teacher: 'مدرس', Student: 'طالب', Group: 'مجموعة', Payment: 'دفعة', Attendance: 'حضور', Workbook: 'كتاب', Subscription: 'اشتراك', LessonSession: 'حصة', LegacyData: 'بيانات مستوردة', Classroom: 'قاعة' };
+function activityEntityName(entity) {
+  return ACTIVITY_ENTITIES[entity] || String(entity || 'سجل');
+}
+/* One click from a log row to that record's own history. Falls back to plain
+   text when the row names no record, so nothing looks clickable in vain. */
+function activityRecordCell(row) {
+  var entity = row && row.entity ? String(row.entity) : '';
+  var id = row && row.entityId !== null && row.entityId !== undefined && row.entityId !== '' ? String(row.entityId) : '';
+  if (!id) return safeText(entity);
+  var shortId = id.slice(0, 24);
+  var label = activityEntityName(entity) + ' #' + shortId;
+  return '<button type="button" class="btn btn-secondary btn-sm" title="عرض كل التغييرات على هذا السجل" onclick="activityFor(' + jsArg(entity) + ', ' + jsArg(id) + ', ' + jsArg(label) + ')">'
+    + safeText(activityEntityName(entity)) + ' <span style="font-family:var(--font-num)">#' + safeText(shortId) + '</span></button>';
+}
 function activityFor(entity, entityId, label) {
   ACTIVITY.from = ''; ACTIVITY.to = ''; ACTIVITY.action = '';
   ACTIVITY.entity = entity || ''; ACTIVITY.entityId = String(entityId == null ? '' : entityId); ACTIVITY.entityLabel = label || '';
@@ -2848,7 +2863,7 @@ function renderActivityView(c) {
                   <td data-label="التاريخ والوقت"><span style="font-family:var(--font-num)">${safeText(activityTime(row.createdAt))}</span></td>
                   <td data-label="المستخدم"><strong>${actor}</strong>${role ? '<small style="display:block;color:var(--tx-muted)">' + role + '</small>' : ''}</td>
                   <td data-label="الإجراء">${safeText(activityLabel(row.action))}</td>
-                  <td data-label="السجل">${safeText(row.entity || '')}${row.entityId ? '<small style="display:block;color:var(--tx-muted);font-family:var(--font-num)">#' + safeText(String(row.entityId).slice(0, 24)) + '</small>' : ''}</td>
+                  <td data-label="السجل">${activityRecordCell(row)}</td>
                   <td data-label="التفاصيل"><small style="color:var(--tx-muted);font-family:var(--font-num)">${safeText(details)}</small></td>
                 </tr>
               `;
