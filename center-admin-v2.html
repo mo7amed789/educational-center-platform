@@ -2198,6 +2198,31 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
  <div id="paymentHistoryContent" aria-live="polite"></div>
 </dialog>
 
+<dialog class="custom-modal" id="paymentAdjustmentModal" style="max-width:480px">
+  <div class="modal-header">
+    <h2 id="paTitle">استرداد مبلغ من دفعة</h2>
+    <button type="button" class="modal-close-btn" onclick="document.getElementById('paymentAdjustmentModal').close()" aria-label="إغلاق نافذة التسوية">×</button>
+  </div>
+  <form onsubmit="return submitAdjustmentForm(event)">
+    <input type="hidden" id="paPaymentId">
+    <input type="hidden" id="paKind">
+    <p id="paDetails" style="padding:10px;background:var(--bg-surface-elevated);border-radius:var(--radius-sm);font-weight:600"></p>
+    <div class="field" style="margin-bottom:12px">
+      <label for="paAmount">المبلغ (جنيه مصري)</label>
+      <input id="paAmount" type="number" required min="1" step="1" dir="ltr" style="font-size:18px;font-weight:700">
+    </div>
+    <div class="field" style="margin-bottom:12px">
+      <label for="paReason">السبب (مطلوب)</label>
+      <textarea id="paReason" required maxlength="300" rows="3" placeholder="مثال: انسحب الطالب بعد أول أسبوع"></textarea>
+    </div>
+    <p class="monthly-note">لن يتم تعديل الدفعة الأصلية أو حذفها. تُضاف تسوية منفصلة تظهر بجانب الدفعة وفي سجل النشاط باسمك.</p>
+    <div style="display:flex;gap:10px;justify-content:flex-end">
+      <button type="button" class="btn btn-secondary" onclick="document.getElementById('paymentAdjustmentModal').close()">إلغاء</button>
+      <button type="submit" class="btn" id="paSubmit">تأكيد التسوية</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- ELECTRONIC RECEIPT PRINT MODAL -->
 <dialog class="custom-modal" id="receiptModal" style="max-width:480px">
   <div class="modal-header">
@@ -2251,6 +2276,10 @@ function api(endpoint, options) {
     GROUP_HAS_GRADE_HISTORY: 'لا يمكن حذف مجموعة لديها امتحانات أو درجات.',
     INVALID_ENROLLMENT: 'الطالب غير مسجل في هذه المجموعة.',
     PREVIEW_OUT_OF_DATE: 'تغيرت البيانات منذ المعاينة. اضغط معاينة مرة أخرى.',
+    AMOUNT_EXCEEDS_PAYMENT: 'المبلغ أكبر من قيمة الدفعة المتاحة للتسوية.',
+    INVALID_AMOUNT: 'أدخل مبلغاً صحيحاً أكبر من صفر.',
+    ADJUSTMENTS_NOT_READY: 'قاعدة البيانات لم تُحدَّث بعد لميزة الاسترداد. حدّث المخطط أولاً.',
+    PAYMENT_NOT_FOUND: 'الدفعة غير متاحة ضمن صلاحياتك.',
     EXAM_RESULTS_PUBLISHED: 'نتائج هذا الامتحان منشورة ولا يمكن تعديلها إلا بتصحيح.',
     RESULT_ALREADY_RECORDED: 'تم تسجيل نتيجة هذا الطالب من قبل.',
     INVALID_CREDENTIALS: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
@@ -2708,7 +2737,7 @@ var ACTIVITY_ACTION_GROUPS = [
 var ACTIVITY_LABELS = {
   'auth.login': 'تسجيل دخول', 'auth.mfa.enable': 'تفعيل التحقق بخطوتين', 'auth.mfa.disable': 'إيقاف التحقق بخطوتين', 'auth.password.change': 'تغيير كلمة المرور',
   'legacy.import': 'استيراد البيانات القديمة', 'excel.import': 'استيراد ملف Excel', 'excel.export': 'تصدير ملف Excel',
-  'finance.payment': 'تسجيل دفعة', 'finance.backfill_payments': 'إنشاء سجلات دفع للشهور المدفوعة',
+  'finance.payment': 'تسجيل دفعة', 'finance.backfill_payments': 'إنشاء سجلات دفع للشهور المدفوعة', 'finance.refund': 'استرداد مبلغ', 'finance.correction': 'تصحيح دفعة',
   'students.create': 'إضافة طالب', 'students.update': 'تعديل بيانات طالب', 'students.delete': 'حذف طالب',
   'teachers.create': 'إضافة مدرس', 'teachers.update': 'تعديل بيانات مدرس', 'teachers.delete': 'حذف مدرس',
   'groups.create': 'إضافة مجموعة', 'groups.update': 'تعديل مجموعة', 'groups.delete': 'حذف مجموعة',
@@ -3819,14 +3848,71 @@ function openPaymentHistory(studentId, groupId) {
   PAYMENT_HISTORY.studentId = studentId; PAYMENT_HISTORY.groupId = groupId; PAYMENT_HISTORY.page = 1;
   var modal=document.getElementById('paymentHistoryModal'); if(!modal.open) modal.showModal(); loadPaymentHistory();
 }
+/* A payment is history: refunds and corrections appear under it, never inside its amount. */
+function adjustmentIdAttr(value) { return String(value == null ? '' : value).replace(/[^A-Za-z0-9_-]/g, ''); }
+function adjustmentRowHtml(row) {
+  var rows = row.adjustments || [];
+  var net = typeof row.netPaid === 'number' ? row.netPaid : row.amount;
+  var html = '<article class="learning-day-card" style="margin-bottom:12px"><h3>' + safeText(row.student.name) + ' / ' + safeText(row.group.grade) + '</h3>'
+    + '<p>شهر: <bdi>' + safeText(row.month) + '</bdi> · إجمالي مسجل: <strong>' + safeText(row.amount) + ' ج.م</strong></p>'
+    + (net !== row.amount ? '<p>الباقي مع السنتر بعد التسويات: <strong>' + safeText(net) + ' ج.م</strong></p>' : '')
+    + '<p class="monthly-note">المرجع المحفوظ: <bdi>' + safeText(row.reference || 'غير مسجل') + '</bdi></p>';
+  if (rows.length) {
+    html += '<div class="adjustment-list" style="margin-top:8px;border-top:1px dashed var(--border);padding-top:8px">' + rows.map(function(a) {
+      return '<div class="adjustment-row" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 0"><span><strong>' + (a.kind === 'CORRECTION' ? 'تصحيح دفعة' : 'استرداد') + '</strong> · <bdi>' + safeText(a.amount) + ' ج.م</bdi><small style="display:block;color:var(--tx-muted)">السبب: ' + safeText(a.reason) + (a.postedBy ? ' · سجّلها ' + safeText(a.postedBy) : '') + '</small></span><time class="monthly-note">' + safeText(new Date(a.createdAt).toLocaleString('ar-EG')) + '</time></div>';
+    }).join('') + '</div>';
+  }
+  if (PAYMENT_HISTORY.capabilities && PAYMENT_HISTORY.capabilities.adjustPayments && net > 0) {
+    html += '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button type="button" class="btn btn-secondary btn-sm" onclick="openAdjustmentForm(\'' + adjustmentIdAttr(row.id) + '\', \'REFUND\', ' + Number(net) + ')">استرداد مبلغ</button><button type="button" class="btn btn-secondary btn-sm" onclick="openAdjustmentForm(\'' + adjustmentIdAttr(row.id) + '\', \'CORRECTION\', ' + Number(net) + ')">تصحيح دفعة</button></div>';
+  }
+  return html + '</article>';
+}
 function loadPaymentHistory() {
   var state=PAYMENT_HISTORY, sequence=++state.sequence, epoch=STATE.sessionEpoch;
   var holder=document.getElementById('paymentHistoryContent'); holder.textContent='جار تحميل المدفوعات...';
   return api('/api/center/payments?studentId='+state.studentId+'&groupId='+state.groupId+'&page='+state.page+'&pageSize=25').then(function(data) {
     if(sequence!==state.sequence||epoch!==STATE.sessionEpoch||!holder.isConnected)return;
-    state.items=data.payments||[];state.total=data.total||0;
-    holder.innerHTML='<p class="monthly-note">إجمالي الدفع المسجل لكل شهر ومجموعة. عدة دفعات قد تكون مجمعة في سجل واحد، وليست هذه قائمة إيصالات منفصلة. المراجع المعروضة هي المراجع المحفوظة، وقد تكون مختصرة. لا تضف دفعة جديدة لمجرد إعادة طباعة إيصال.</p>'+(!state.items.length?'<p>لا توجد مدفوعات مسجلة لهذا الطالب في هذه المجموعة.</p>':state.items.map(function(row){return '<article class="learning-day-card" style="margin-bottom:12px"><h3>'+safeText(row.student.name)+' / '+safeText(row.group.grade)+'</h3><p>شهر: <bdi>'+safeText(row.month)+'</bdi> · إجمالي مسجل: <strong>'+safeText(row.amount)+' ج.م</strong></p><p class="monthly-note">المرجع المحفوظ: <bdi>'+safeText(row.reference||'غير مسجل')+'</bdi></p></article>';}).join(''))+'<div style="display:flex;align-items:center;gap:12px"><button class="btn btn-secondary btn-sm" '+(state.page<=1?'disabled':'')+' onclick="PAYMENT_HISTORY.page--;loadPaymentHistory()">السابق</button><span>'+state.page+' / '+Math.max(1,Math.ceil(state.total/25))+'</span><button class="btn btn-secondary btn-sm" '+(state.page*25>=state.total?'disabled':'')+' onclick="PAYMENT_HISTORY.page++;loadPaymentHistory()">التالي</button></div>';
+    state.items=data.payments||[];state.total=data.total||0;state.capabilities=(data&&data.capabilities)||{};
+    holder.innerHTML='<p class="monthly-note">إجمالي الدفع المسجل لكل شهر ومجموعة. عدة دفعات قد تكون مجمعة في سجل واحد، وليست هذه قائمة إيصالات منفصلة. المراجع المعروضة هي المراجع المحفوظة، وقد تكون مختصرة. لا تضف دفعة جديدة لمجرد إعادة طباعة إيصال.</p>'+(!state.items.length?'<p>لا توجد مدفوعات مسجلة لهذا الطالب في هذه المجموعة.</p>':state.items.map(adjustmentRowHtml).join(''))+'<div style="display:flex;align-items:center;gap:12px"><button class="btn btn-secondary btn-sm" '+(state.page<=1?'disabled':'')+' onclick="PAYMENT_HISTORY.page--;loadPaymentHistory()">السابق</button><span>'+state.page+' / '+Math.max(1,Math.ceil(state.total/25))+'</span><button class="btn btn-secondary btn-sm" '+(state.page*25>=state.total?'disabled':'')+' onclick="PAYMENT_HISTORY.page++;loadPaymentHistory()">التالي</button></div>';
   }).catch(function(){if(sequence===state.sequence&&epoch===STATE.sessionEpoch)holder.innerHTML='<p role="alert">تعذر تحميل السجل. لا تفترض عدم وجود دفعات.</p><button class="btn btn-secondary" onclick="loadPaymentHistory()">إعادة المحاولة</button>';});
+}
+
+/* Refund and correction: owner only, reason mandatory, and the original payment is never touched. */
+var ADJUSTMENT_BUSY = false;
+function openAdjustmentForm(paymentId, kind, maxAmount) {
+  if (!(PAYMENT_HISTORY.capabilities && PAYMENT_HISTORY.capabilities.adjustPayments)) return;
+  document.getElementById('paPaymentId').value = paymentId;
+  document.getElementById('paKind').value = kind === 'CORRECTION' ? 'CORRECTION' : 'REFUND';
+  document.getElementById('paTitle').textContent = kind === 'CORRECTION' ? 'تصحيح دفعة مسجلة' : 'استرداد مبلغ من دفعة';
+  document.getElementById('paAmount').value = '';
+  document.getElementById('paAmount').max = String(maxAmount);
+  document.getElementById('paReason').value = '';
+  document.getElementById('paDetails').innerHTML = 'المبلغ المتاح للتسوية في هذه الدفعة: <strong>' + Number(maxAmount) + ' ج.م</strong>';
+  var submit = document.getElementById('paSubmit'); if (submit) { submit.disabled = false; submit.textContent = 'تأكيد التسوية'; }
+  document.getElementById('paymentAdjustmentModal').showModal();
+}
+function submitAdjustmentForm(e) {
+  e.preventDefault();
+  if (ADJUSTMENT_BUSY) return false;
+  var paymentId = adjustmentIdAttr(document.getElementById('paPaymentId').value);
+  var kind = document.getElementById('paKind').value === 'CORRECTION' ? 'CORRECTION' : 'REFUND';
+  var amount = Number(document.getElementById('paAmount').value);
+  var reason = String(document.getElementById('paReason').value || '').trim();
+  if (!paymentId || !(amount > 0) || reason.length < 3) { snack('أدخل مبلغاً صحيحاً وسبباً واضحاً للتسوية.', 'error'); return false; }
+  ADJUSTMENT_BUSY = true; var epoch = STATE.sessionEpoch;
+  var submit = document.getElementById('paSubmit'); if (submit) { submit.disabled = true; submit.textContent = 'جار حفظ التسوية...'; }
+  api('/api/center/payments/' + paymentId + '/adjustments', { method: 'POST', body: JSON.stringify({ kind: kind, amount: amount, reason: reason }) }).then(function() {
+    if (epoch !== STATE.sessionEpoch) return;
+    var modal = document.getElementById('paymentAdjustmentModal'); if (modal && modal.open) modal.close();
+    snack(kind === 'CORRECTION' ? 'تم تسجيل تصحيح الدفعة في السجل.' : 'تم تسجيل الاسترداد في السجل.', 'success');
+    loadPaymentHistory(); loadBilling();
+  }).catch(function(error) {
+    if (epoch === STATE.sessionEpoch) snack((error && error.message) || 'تعذر تسجيل التسوية.', 'error');
+  }).finally(function() {
+    ADJUSTMENT_BUSY = false;
+    if (submit) { submit.disabled = false; submit.textContent = 'تأكيد التسوية'; }
+  });
+  return false;
 }
 
 var PAYMENT_BUSY = false;

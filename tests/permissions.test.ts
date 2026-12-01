@@ -7,6 +7,14 @@ describe('RBAC permissions', () => {
     expect(hasPermission('CENTER_OWNER', 'finance.refund')).toBe(true);
   });
 
+  it('keeps refunds and payment corrections with the owner alone', () => {
+    expect(hasPermission('CENTER_OWNER', 'finance.refund')).toBe(true);
+    expect(hasPermission('SUPER_ADMIN', 'finance.refund')).toBe(true);
+    for (const role of ['CENTER_ADMIN', 'BRANCH_ADMIN', 'ACCOUNTANT', 'RECEPTIONIST', 'TEACHER', 'STUDENT', 'GUARDIAN'] as const) {
+      expect(hasPermission(role, 'finance.refund')).toBe(false);
+    }
+  });
+
   it('limits teachers to their operational scope', () => {
     expect(hasPermission('TEACHER', 'attendance.create')).toBe(false);
     expect(hasPermission('TEACHER', 'attendance.update')).toBe(false);
