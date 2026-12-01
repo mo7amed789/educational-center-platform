@@ -36,6 +36,7 @@ model Center {
   sessions  Session[]
   auditLogs AuditLog[]
   memberships CenterMembership[]
+  paymentAdjustments PaymentAdjustment[]
 }
 
 model Branch {
@@ -79,6 +80,7 @@ model User {
   createdExams Exam[]
   gradeCorrections GradeCorrection[]
   learnerNotifications LearnerNotification[]
+  paymentAdjustments PaymentAdjustment[]
   @@index([centerId, branchId, role])
 }
 
@@ -257,8 +259,31 @@ model Payment {
   createdAt DateTime @default(now())
   student   Student  @relation(fields: [studentId], references: [id], onDelete: Restrict)
   group     Group    @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  adjustments PaymentAdjustment[]
   @@unique([studentId, groupId, month])
   @@index([groupId, month])
+}
+
+// A refund or a correction never edits or deletes the payment it belongs to.
+// It is an extra row that moves money back out, with a mandatory reason and who posted it.
+model PaymentAdjustment {
+  id          String   @id @default(cuid())
+  centerId    String
+  paymentId   String
+  studentId   Int
+  groupId     Int
+  month       String
+  kind        String
+  amount      Int
+  reason      String
+  createdById String?
+  createdAt   DateTime @default(now())
+  center      Center   @relation(fields: [centerId], references: [id], onDelete: Cascade)
+  payment     Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  createdBy   User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  @@index([centerId, createdAt])
+  @@index([paymentId])
+  @@index([studentId, groupId, month])
 }
 
 model Subscription {
