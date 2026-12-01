@@ -7,7 +7,7 @@ import { centerMonth } from '../src/businessRules.js';
 
 describe('finance permission boundaries on non-finance workflows', () => {
   // Helpers these view slices call but that live elsewhere in the page script.
-  const pageStubs = "var localReportDate = function() { return '2026-11-29'; }; var canNavigate = function() { return true; }; var closeCommandPalette = function() {}; var reportsMonthQuery = function() { return ''; }; var document = { getElementById: function() { return null; } }; var api = function() { return Promise.resolve({ rows: [] }); };";
+  const pageStubs = "var localReportDate = function() { return '2026-11-29'; }; var canNavigate = function() { return true; }; var closeCommandPalette = function() {}; var reportsMonthQuery = function() { return ''; }; var arabicNumber = function(v) { return Number(v || 0).toLocaleString('ar-EG'); }; var arabicMonthLabel = function(m) { return String(m || ''); }; var document = { getElementById: function() { return null; } }; var api = function() { return Promise.resolve({ rows: [] }); };";
   const app = buildApp(); const id = 960001; const month = centerMonth();
   let center: string; const cookies: Record<string, string> = {}, users: Record<string, string> = {};
   beforeAll(async () => {

@@ -1053,6 +1053,24 @@ body {
 .kpi-delta.down { color: var(--er); }
 
 /* PANELS */
+/* Collection follow-up panel on the dashboard. The three actions are cards, not
+   inline buttons: without this they render as run-together text. */
+.collection-actions { display: grid; gap: 16px; }
+.collection-eyebrow { margin: 0 0 6px; font-size: 11px; letter-spacing: 0.04em; color: var(--tx-muted); }
+.collection-actions-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.collection-actions-grid button {
+  display: grid; gap: 3px; text-align: start; padding: 14px 16px; cursor: pointer;
+  border: 1px solid var(--border); border-radius: var(--radius-md);
+  background: var(--bg-surface-elevated); color: var(--tx); font-family: inherit;
+  transition: border-color var(--transition-fast), transform var(--transition-fast);
+}
+.collection-actions-grid button:hover { border-color: var(--pr); transform: translateY(-1px); }
+.collection-actions-grid button:focus-visible { outline: 2px solid var(--pr); outline-offset: 2px; }
+.collection-actions-grid strong { font-family: var(--font-num); font-size: 22px; line-height: 1.2; }
+.collection-actions-grid span { font-size: 12px; color: var(--tx-muted); }
+.collection-actions-grid small { font-size: 11px; color: var(--tx-dim); }
+.collection-warning { margin: 0; font-size: 12px; color: var(--wn); }
+
 .panel {
   background: var(--bg-surface);
   border: 1px solid var(--border);
@@ -2619,6 +2637,21 @@ function loadAllCenterData() {
 /* ==========================================================================
    VIEW RENDERERS
    ========================================================================== */
+/* One number and month style for the whole page: Arabic-Indic digits and Arabic
+   month names. Latin digits beside Arabic labels are what reads as unfinished. */
+var ARABIC_MONTH_NAMES = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+
+function arabicMonthLabel(month) {
+  var match = /^(\d{4})-(\d{2})$/.exec(String(month || ''));
+  if (!match) return String(month || '');
+  return ARABIC_MONTH_NAMES[Number(match[2]) - 1] + ' ' + match[1];
+}
+
+function arabicNumber(value) {
+  return Number(value || 0).toLocaleString('ar-EG');
+}
+/* ARABIC FORMATTING END */
+
 function renderActiveView() {
   var container = document.getElementById('appMain');
   if (!container) return;
@@ -2889,7 +2922,7 @@ function renderActivityView(c) {
         </table>
       </div>
     </div>
-    ${!ACTIVITY.loading && !ACTIVITY.error && lastPage > 1 ? `<div style="display:flex;gap:12px;align-items:center;justify-content:center;margin-top:12px"><button type="button" class="btn btn-secondary btn-sm" ${ACTIVITY.page <= 1 ? 'disabled' : ''} onclick="activityPage(-1)">السابق</button><span style="font-family:var(--font-num)">${ACTIVITY.page} / ${lastPage}</span><button type="button" class="btn btn-secondary btn-sm" ${ACTIVITY.page >= lastPage ? 'disabled' : ''} onclick="activityPage(1)">التالي</button></div>` : ''}
+    ${!ACTIVITY.loading && !ACTIVITY.error && lastPage > 1 ? `<div style="display:flex;gap:12px;align-items:center;justify-content:center;margin-top:12px"><button type="button" class="btn btn-secondary btn-sm" ${ACTIVITY.page <= 1 ? 'disabled' : ''} onclick="activityPage(-1)">السابق</button><span style="font-family:var(--font-num)">${arabicNumber(ACTIVITY.page)} / ${arabicNumber(lastPage)}</span><button type="button" class="btn btn-secondary btn-sm" ${ACTIVITY.page >= lastPage ? 'disabled' : ''} onclick="activityPage(1)">التالي</button></div>` : ''}
   `;
 }
 /* ACTIVITY LOG VIEW END */
@@ -2922,7 +2955,7 @@ function renderDashboardView(c) {
       <button type="button" class="btn btn-secondary" onclick="switchView('attendance')">${getSvgIcon('check')} سجل الحضور</button>
       ${canNavigate('subscriptions') ? `<button type="button" class="btn btn-secondary" onclick="switchView('subscriptions')">${getSvgIcon('receipt')} الاشتراكات والفوترة</button>` : ''}
     </nav>
-    ${STATE.reports && STATE.reports.financialVisible && canNavigate('subscriptions') ? `<section class="panel collection-actions" aria-label="متابعة التحصيل"><div><p class="collection-eyebrow">متابعة تحصيل شهر ${safeText(STATE.reports.month || '')}</p><h2 class="panel-title">أرقام واضحة، وخطوة مباشرة للتحصيل</h2><p class="monthly-note">من السجلات المالية الفعلية. الأعداد تخص الاشتراكات، وليست عدد الطلاب أو المبالغ المتبقية.</p></div><div class="collection-actions-grid"><button type="button" onclick="openBillingSummary('overdue')"><strong>${STATE.reports.overdue == null ? 'غير متاح' : STATE.reports.overdue}</strong><span>اشتراك متأخر</span><small>عرض قائمة المتأخرات</small></button><button type="button" onclick="openBillingSummary('partial')"><strong>${(STATE.reports.subscriptions || {}).partial || 0}</strong><span>سداد جزئي</span><small>متابعة باقي السداد</small></button><button type="button" onclick="openBillingSummary('paid')"><strong>${STATE.reports.collected == null ? 'غير متاح' : STATE.reports.collected.toLocaleString('en-US')}</strong><span>ج.م مدفوعات مسجلة للشهر</span><small>عرض الاشتراكات المسددة</small></button></div>${STATE.reports.unrecordedPaid ? `<p class="collection-warning" role="status">${STATE.reports.unrecordedPaid} اشتراك مسدد بدون سجل دفع. راجع لوحة المعاينة في الفوترة، ولا تعتبرها تحصيلات مسجلة.</p>` : ''}</section>` : ''}
+    ${STATE.reports && STATE.reports.financialVisible && canNavigate('subscriptions') ? `<section class="panel collection-actions" aria-label="متابعة التحصيل"><div><p class="collection-eyebrow">متابعة تحصيل شهر ${safeText(arabicMonthLabel(STATE.reports.month))}</p><h2 class="panel-title">أرقام واضحة، وخطوة مباشرة للتحصيل</h2><p class="monthly-note">من السجلات المالية الفعلية. الأعداد تخص الاشتراكات، وليست عدد الطلاب أو المبالغ المتبقية.</p></div><div class="collection-actions-grid"><button type="button" onclick="openBillingSummary('overdue')"><strong>${STATE.reports.overdue == null ? 'غير متاح' : arabicNumber(STATE.reports.overdue)}</strong><span>اشتراك متأخر</span><small>عرض قائمة المتأخرات</small></button><button type="button" onclick="openBillingSummary('partial')"><strong>${arabicNumber((STATE.reports.subscriptions || {}).partial || 0)}</strong><span>سداد جزئي</span><small>متابعة باقي السداد</small></button><button type="button" onclick="openBillingSummary('paid')"><strong>${STATE.reports.collected == null ? 'غير متاح' : arabicNumber(STATE.reports.collected)}</strong><span>ج.م مدفوعات مسجلة للشهر</span><small>عرض الاشتراكات المسددة</small></button></div>${STATE.reports.unrecordedPaid ? `<p class="collection-warning" role="status">${STATE.reports.unrecordedPaid} اشتراك مسدد بدون سجل دفع. راجع لوحة المعاينة في الفوترة، ولا تعتبرها تحصيلات مسجلة.</p>` : ''}</section>` : ''}
     <section class="panel daily-panel" aria-labelledby="dailySessionsHeading">
       <div class="panel-header">
         <div><h2 class="panel-title" id="dailySessionsHeading">حصص اليوم</h2><span class="panel-subtitle"><time datetime="${today}">${safeText(new Intl.DateTimeFormat('ar-EG', { dateStyle: 'full' }).format(new Date(today + 'T12:00:00')))}</time></span></div>
@@ -2941,7 +2974,7 @@ function renderDashboardView(c) {
           <span class="kpi-title">إجمالي الطلاب المقيدين</span>
           <div class="kpi-icon">${getSvgIcon('students')}</div>
         </div>
-        <div class="kpi-value">${totalStudents === null ? 'غير متاح' : totalStudents} <span style="font-size:14px;font-weight:500;color:var(--tx-dim)">طالب</span></div>
+        <div class="kpi-value">${totalStudents === null ? 'غير متاح' : arabicNumber(totalStudents)} <span style="font-size:14px;font-weight:500;color:var(--tx-dim)">طالب</span></div>
         <div class="kpi-footer">
           <span>إجمالي الطلاب ضمن نطاق حسابك</span>
         </div>
@@ -2952,7 +2985,7 @@ function renderDashboardView(c) {
           <span class="kpi-title">قيمة الاشتراكات (مسدد / جزئي)</span>
           <div class="kpi-icon">${getSvgIcon('receipt')}</div>
         </div>
-        <div class="kpi-value">${totalRevenue === null ? 'غير متاح' : totalRevenue.toLocaleString()} <span style="font-size:14px;font-weight:500;color:var(--tx-dim)">ج.م</span></div>
+        <div class="kpi-value">${totalRevenue === null ? 'غير متاح' : arabicNumber(totalRevenue)} <span style="font-size:14px;font-weight:500;color:var(--tx-dim)">ج.م</span></div>
         <div class="kpi-footer">
           <span>مؤشر اشتراكات، وليس كشف تحصيل نقدي</span>
         </div>
@@ -2963,7 +2996,7 @@ function renderDashboardView(c) {
           <span class="kpi-title">الحصص الجارية الآن</span>
           <div class="kpi-icon">${getSvgIcon('calendar')}</div>
         </div>
-        <div class="kpi-value">${activeSessions} <span style="font-size:14px;font-weight:500;color:var(--tx-dim)">حصص نشطة</span></div>
+        <div class="kpi-value">${arabicNumber(activeSessions)} <span style="font-size:14px;font-weight:500;color:var(--tx-dim)">حصص نشطة</span></div>
         <div class="kpi-footer">
           <span class="pulse-dot" style="color:var(--ok)"></span>
           <span>وفقا لحالة الحصص المسجلة اليوم</span>
@@ -2975,7 +3008,7 @@ function renderDashboardView(c) {
           <span class="kpi-title">المجموعات وهيئة التدريس</span>
           <div class="kpi-icon">${getSvgIcon('teachers')}</div>
         </div>
-        <div class="kpi-value">${totalGroups} <span style="font-size:14px;font-weight:500;color:var(--tx-dim)">مجموعة / ${totalTeachers} معلم</span></div>
+        <div class="kpi-value">${arabicNumber(totalGroups)} <span style="font-size:14px;font-weight:500;color:var(--tx-dim)">مجموعة / ${arabicNumber(totalTeachers)} معلم</span></div>
         <div class="kpi-footer">
           <span>ضمن نطاق الحساب والبيانات المحملة</span>
         </div>
@@ -3628,7 +3661,7 @@ function backfillPreview() {
     BACKFILL.count = res.count; BACKFILL.month = month;
     var b = document.getElementById('backfillConfirmBtn');
     if (b) b.style.display = res.count > 0 ? '' : 'none';
-    backfillSay(res.count > 0 ? 'سيتم إنشاء ' + res.count + ' سجل دفع بإجمالي ' + res.totalAmount.toLocaleString() + ' ج.م لشهر ' + month + '. لم يتم إنشاء شيء بعد.' : 'لا توجد شهور مدفوعة بدون سجل دفع في هذا الشهر.');
+    backfillSay(res.count > 0 ? 'سيتم إنشاء ' + arabicNumber(res.count) + ' سجل دفع بإجمالي ' + arabicNumber(res.totalAmount) + ' ج.م لشهر ' + arabicMonthLabel(month) + '. لم يتم إنشاء شيء بعد.' : 'لا توجد شهور مدفوعة بدون سجل دفع في هذا الشهر.');
   }).catch(function(error) { if(sequence===BACKFILL.sequence&&epoch===STATE.sessionEpoch)backfillSay(error.message || 'تعذر الحساب.'); });
 }
 function backfillConfirm() {
@@ -3641,7 +3674,7 @@ function backfillConfirm() {
     if(epoch!==STATE.sessionEpoch||sequence!==BACKFILL.sequence)return;
     BACKFILL.count = null; if (b) b.style.display = 'none';
     if (typeof BILLING !== 'undefined') BILLING.loaded = false;
-    backfillSay('تم إنشاء ' + res.count + ' سجل دفع بإجمالي ' + res.totalAmount.toLocaleString() + ' ج.م.');
+    backfillSay('تم إنشاء ' + arabicNumber(res.count) + ' سجل دفع بإجمالي ' + arabicNumber(res.totalAmount) + ' ج.م.');
   }).catch(function(error) {
     if(epoch!==STATE.sessionEpoch||sequence!==BACKFILL.sequence)return;
     BACKFILL.count = null; if (b) b.style.display = 'none';
@@ -3893,16 +3926,6 @@ function reportsMonthQuery() {
   return STATE.reportsMonth ? '?month=' + encodeURIComponent(STATE.reportsMonth) : '';
 }
 
-/* The month picker is a plain select of Arabic month names. The browser's native
-   month widget renders "November 2026" in English inside an Arabic page. */
-var ARABIC_MONTH_NAMES = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
-
-function arabicMonthLabel(month) {
-  var match = /^(\d{4})-(\d{2})$/.exec(String(month || ''));
-  if (!match) return String(month || '');
-  return ARABIC_MONTH_NAMES[Number(match[2]) - 1] + ' ' + match[1];
-}
-
 function reportsMonthChoices(selected) {
   var today = localReportDate();
   var year = Number(today.slice(0, 4)), monthIndex = Number(today.slice(5, 7)) - 1;
@@ -3922,7 +3945,7 @@ function reportsMonthOptions(selected) {
 }
 
 function reportNumber(value) {
-  return Number(value || 0).toLocaleString('ar-EG');
+  return arabicNumber(value);
 }
 
 function renderReportsView(c) {
@@ -4390,7 +4413,7 @@ function renderParentPortalView(c) {
 }
 function monthlyLearningHtml(report) {
   var summary = report.attendance.summary;
-  var html = '<section class="learning-report-month"><h2 class="panel-title">تقرير شهر ' + safeText(report.month) + '</h2><div class="monthly-summary" aria-label="ملخص الحضور الشهري">' + [[summary.present, 'حضور'], [summary.absent, 'غياب مسجل'], [summary.late, 'تأخير'], [summary.excused, 'بعذر'], [summary.attendanceRate === null ? '—' : summary.attendanceRate + '%', 'نسبة الحضور مع التأخير']].map(function(item) { return '<div class="monthly-stat"><strong>' + safeText(item[0]) + '</strong><span>' + safeText(item[1]) + '</span></div>'; }).join('') + '</div><p class="monthly-note">النسبة من سجلات الحضور والتأخير والغياب المسجلة فقط، ولا تشمل العذر أو السجلات غير المعروفة. عدم وجود سجل لا يعني الغياب.</p>';
+  var html = '<section class="learning-report-month"><h2 class="panel-title">تقرير شهر ' + safeText(arabicMonthLabel(report.month)) + '</h2><div class="monthly-summary" aria-label="ملخص الحضور الشهري">' + [[summary.present, 'حضور'], [summary.absent, 'غياب مسجل'], [summary.late, 'تأخير'], [summary.excused, 'بعذر'], [summary.attendanceRate === null ? '—' : arabicNumber(summary.attendanceRate) + '٪', 'نسبة الحضور مع التأخير']].map(function(item) { return '<div class="monthly-stat"><strong>' + safeText(item[0]) + '</strong><span>' + safeText(item[1]) + '</span></div>'; }).join('') + '</div><p class="monthly-note">النسبة من سجلات الحضور والتأخير والغياب المسجلة فقط، ولا تشمل العذر أو السجلات غير المعروفة. عدم وجود سجل لا يعني الغياب.</p>';
   html += '<section class="panel"><h2 class="panel-title">متابعة كل مادة ومجموعة</h2><p class="monthly-note">الدرجات المجمعة = مجموع الدرجات المكتسبة ÷ مجموع الدرجات النهائية. تظهر المواد المقيد بها الطالب حتى إن لم تسجل لها بيانات.</p>';
   html += report.subjects.length ? '<div class="learning-day-grid">' + report.subjects.map(function(subject) {
     return '<article class="learning-day-card"><p class="learning-subject">' + safeText(subject.subject) + '</p><h3>' + safeText(subject.group) + ' <span dir="ltr">#' + subject.groupId + '</span></h3><p class="monthly-note">حضور: ' + subject.attendance.present + ' · تأخير: ' + subject.attendance.late + '<br>غياب مسجل: ' + subject.attendance.absent + ' · بعذر: ' + subject.attendance.excused + '</p><p>' + (subject.gradeCount ? 'مجموع الدرجات: <strong dir="ltr">' + subject.score + ' / ' + subject.maxScore + '</strong> (' + subject.percentage + '%)' : 'لم تسجل درجات في الشهر المختار') + '</p></article>';
