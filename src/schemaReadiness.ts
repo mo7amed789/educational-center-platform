@@ -65,3 +65,21 @@ export async function paymentSourceReady(client: PaymentClient): Promise<boolean
     throw error;
   }
 }
+
+type SessionAttendanceClient = { sessionAttendance: { findFirst: (args: never) => Promise<unknown> } };
+
+/**
+ * Per-session attendance arrives in its own table. A database that has not been
+ * updated yet keeps the whole-day screens exactly as they are: this returns
+ * false and per-session marking is simply not offered, instead of failing.
+ */
+export async function sessionAttendanceReady(client: SessionAttendanceClient): Promise<boolean> {
+  try {
+    await client.sessionAttendance.findFirst({ where: { id: '__schema_readiness_probe__' }, select: { id: true } } as never);
+    return true;
+  } catch (error) {
+    const code = (error as { code?: unknown })?.code;
+    if (code === 'P2021' || code === 'P2022' || (error as { name?: unknown })?.name === 'PrismaClientValidationError') return false;
+    throw error;
+  }
+}

@@ -45,7 +45,7 @@ describe('fixed pupil code in an explicitly selected class and day', () => {
 
   it('loads the real group roster and never invents a present status', async () => {
     const result = await roster(); expect(result.statusCode).toBe(200);
-    expect(result.json().students).toEqual([{ id: pupil, name: `Pupil ${pupil}`, code: `STUDENT:${pupil}`, status: null }, { id: ownOnly, name: `Pupil ${ownOnly}`, code: `STUDENT:${ownOnly}`, status: null }]);
+    expect(result.json().students).toEqual([{ id: pupil, name: `Pupil ${pupil}`, code: `STUDENT:${pupil}`, status: null, source: null, sessions: 0 }, { id: ownOnly, name: `Pupil ${ownOnly}`, code: `STUDENT:${ownOnly}`, status: null, source: null, sessions: 0 }]);
   });
   it('uses the same code in two enrolled groups but only writes the explicitly chosen group/date', async () => {
     const first = await scan(); expect(first.statusCode).toBe(200); expect(first.json().group.id).toBe(groupA);

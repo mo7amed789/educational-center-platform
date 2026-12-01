@@ -16,12 +16,14 @@ import { z } from 'zod';
 import { studentSearchWhere } from './studentSearch.js';
 import { summarizeGroupAttendance } from './attendanceBreakdown.js';
 import { buildFollowUp, shiftCalendarDate } from './attendanceFollowUp.js';
+import { mergeDailyAttendance } from './sessionAttendance.js';
 import { prisma } from './prisma.js';
 import { branchScope, assignedGroupScope, studentScope, teacherScope, branchForWrite, registerBranchScopeGuard, isBranchBound } from './resourceScopes.js';
 import { findRoomConflicts } from './scheduleConflicts.js';
 import { registerMonthlyReportRoutes } from './monthlyReports.js';
 import { registerKioskStudentRoutes } from './kioskStudents.js';
 import { registerSelectedAttendanceRoutes } from './selectedAttendance.js';
+import { registerSessionAttendanceRoutes } from './sessionAttendanceRoutes.js';
 import { registerExamRoutes } from './exams.js';
 import { createSession, destroySession, publicUser, requirePermission, requireUser, currentUser, generateMfaSecret, verifyMfaCode, SESSION_COOKIE } from './auth.js';
 import { authorize } from './authorization.js';
@@ -40,6 +42,17 @@ function assertProductionConfig(): void {
 
 const financeMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const financeDate = calendarDate;
+
+/** Session marks in a date range, or nothing when that table is not there yet. */
+async function sessionAttendanceRows(client: typeof prisma, groupIds: number[], from: string, to: string) {
+  try {
+    return await client.sessionAttendance.findMany({ where: { groupId: { in: groupIds }, date: { gte: from, lte: to } }, select: { sessionId: true, studentId: true, groupId: true, date: true, status: true } });
+  } catch (error) {
+    const code = (error as { code?: unknown })?.code;
+    if (code === 'P2021' || code === 'P2022' || (error as { name?: unknown })?.name === 'PrismaClientValidationError') return [];
+    throw error;
+  }
+}
 
 export function buildApp() {
   const app = Fastify({ logger: process.env.NODE_ENV === 'test' ? false : { serializers: { req(request) { return { method: request.method, url: request.url?.split('?')[0], remoteAddress: request.ip }; } } }, bodyLimit: 1024 * 1024 });
@@ -509,11 +522,15 @@ export function buildApp() {
     const groups = await prisma.group.findMany({ where: assignedGroupScope(user), select: { id: true, grade: true }, orderBy: [{ grade: 'asc' }, { id: 'asc' }] });
     const groupIds = groups.map((group) => group.id);
     if (!groupIds.length) return { ...buildFollowUp({ date, days, threshold, rows: [], students: [], groups: [] }), groups: [], basis: 'CURRENT_ENROLLMENTS' };
-    const [enrollments, rows] = await Promise.all([
+    const [enrollments, dayRows, sessionRows] = await Promise.all([
       prisma.enrollment.findMany({ where: { groupId: { in: groupIds }, student: { centerId: user.centerId } }, select: { student: { select: { id: true, name: true, phone: true, parent: true } } } }),
       prisma.attendance.findMany({ where: { groupId: { in: groupIds }, date: { gte: windowFrom, lte: date }, student: { centerId: user.centerId } }, select: { studentId: true, groupId: true, date: true, status: true } }),
+      sessionAttendanceRows(prisma, groupIds, windowFrom, date),
     ]);
     const students = [...new Map(enrollments.map((row) => [row.student.id, row.student])).values()];
+    // Session marks decide their own date; the whole-day row is not used for that
+    // date, so a student appears once and never as a whole-day absence.
+    const rows = mergeDailyAttendance(dayRows, sessionRows).map((entry) => ({ studentId: entry.studentId, groupId: entry.groupId, date: entry.date, status: entry.state }));
     return { ...buildFollowUp({ date, days, threshold, rows, students, groups }), groups, basis: 'CURRENT_ENROLLMENTS' };
   });
 
@@ -1032,6 +1049,7 @@ export function buildApp() {
   registerAutoUpdateRoutes(app);
   registerMonthlyReportRoutes(app);
   registerSelectedAttendanceRoutes(app);
+  registerSessionAttendanceRoutes(app);
   registerKioskStudentRoutes(app);
   registerExamRoutes(app);
   registerNotificationRoutes(app);
@@ -1086,4 +1104,4 @@ if (process.env.NODE_ENV !== 'test') {
     await prisma.$disconnect().catch(() => undefined);
     process.exit(1);
   });
-      }
+               }

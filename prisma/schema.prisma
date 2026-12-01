@@ -127,6 +127,7 @@ model Student {
   subscriptions Subscription[]
   guardianLinks StudentGuardian[]
   gradeRecords GradeRecord[]
+  sessionAttendance SessionAttendance[]
   @@index([centerId, branchId])
 }
 
@@ -154,6 +155,7 @@ model Group {
   lessons   LessonSession[]
   gradeRecords GradeRecord[]
   exams Exam[]
+  sessionAttendance SessionAttendance[]
   @@index([centerId, branchId, teacherId])
 }
 
@@ -223,6 +225,7 @@ model LessonSession {
   group       Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
   classroom   Classroom? @relation(fields: [classroomId], references: [id], onDelete: SetNull)
   schedule    Schedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  attendance  SessionAttendance[]
   @@unique([groupId, date, startsAt])
   @@index([date, classroomId])
 }
@@ -246,6 +249,29 @@ model Attendance {
   group     Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
   @@id([studentId, groupId, date])
   @@index([groupId, date])
+}
+
+// Attendance for one timed lesson, beside the whole-day record above. The
+// whole-day table keeps its identity and its rows untouched: a day-level mark
+// still works exactly as before, and a student marked per session is read from
+// this table instead for that date, never twice.
+model SessionAttendance {
+  id        String   @id @default(cuid())
+  sessionId String
+  studentId Int
+  groupId   Int
+  date      String
+  status    String
+  note      String?
+  markedBy  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  session   LessonSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  student   Student       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  group     Group         @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  @@unique([sessionId, studentId])
+  @@index([groupId, date])
+  @@index([studentId, date])
 }
 
 model Payment {

@@ -1907,6 +1907,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .attendance-code-form .field { flex:1 1 220px; margin:0; }
 .attendance-code-form input { font-family:var(--font-num); font-size:18px; }
 .attendance-row-actions { display:flex; flex-wrap:wrap; gap:6px; min-width:250px; }
+.session-mark-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 0; border-bottom:1px solid var(--border); }
+@media (max-width:640px){ .session-mark-row{ flex-direction:column; align-items:stretch; } .session-mark-row .btn{ width:100%; } }
 #attCodeMessage { min-height:1.6em; line-height:1.8; overflow-wrap:anywhere; }
 @media(max-width:600px) {
  .attendance-code-form .btn { width:100%; } #attGroupSelect { max-width:100%; }
@@ -2279,6 +2281,7 @@ function api(endpoint, options) {
     AMOUNT_EXCEEDS_PAYMENT: 'المبلغ أكبر من قيمة الدفعة المتاحة للتسوية.',
     INVALID_AMOUNT: 'أدخل مبلغاً صحيحاً أكبر من صفر.',
     ADJUSTMENTS_NOT_READY: 'قاعدة البيانات لم تُحدَّث بعد لميزة الاسترداد. حدّث المخطط أولاً.',
+    SESSION_ATTENDANCE_UNAVAILABLE: 'تسجيل الحضور لكل حصة هيظهر بعد تحديث قاعدة البيانات. سجل الحضور اليومي شغال زي ما هو.',
     PAYMENT_NOT_FOUND: 'الدفعة غير متاحة ضمن صلاحياتك.',
     EXAM_RESULTS_PUBLISHED: 'نتائج هذا الامتحان منشورة ولا يمكن تعديلها إلا بتصحيح.',
     RESULT_ALREADY_RECORDED: 'تم تسجيل نتيجة هذا الطالب من قبل.',
@@ -3600,7 +3603,10 @@ function attendanceRosterSummary(rows) {
   return parts.join(' · ');
 }
 function attendanceError(error) {
-  return { INVALID_INPUT: 'راجع الكود والمجموعة والتاريخ.', INVALID_SELECTION: 'اختر مجموعة وتاريخا صحيحين.', INVALID_STUDENT_CODE: 'اكتب رقم الطالب أو الكود بالشكل STUDENT:1001.', GROUP_NOT_FOUND: 'المجموعة غير متاحة ضمن صلاحياتك.', STUDENT_NOT_ENROLLED: 'الكود غير مقيد في المجموعة المختارة. لم يسجل حضور.', FORBIDDEN: 'حسابك لا يملك صلاحية هذا الإجراء.' }[error.message] || 'تعذر إتمام الطلب. حاول مرة أخرى.';
+  var map = { INVALID_INPUT: 'راجع الكود والمجموعة والتاريخ.', INVALID_SELECTION: 'اختر مجموعة وتاريخا صحيحين.', INVALID_STUDENT_CODE: 'اكتب رقم الطالب أو الكود بالشكل STUDENT:1001.', GROUP_NOT_FOUND: 'المجموعة غير متاحة ضمن صلاحياتك.', STUDENT_NOT_ENROLLED: 'الكود غير مقيد في المجموعة المختارة. لم يسجل حضور.', FORBIDDEN: 'حسابك لا يملك صلاحية هذا الإجراء.',
+    SESSION_ATTENDANCE_UNAVAILABLE: 'تسجيل الحضور لكل حصة هيظهر بعد تحديث قاعدة البيانات. سجل الحضور اليومي شغال زي ما هو.',
+    SESSION_NOT_FOUND: 'الحصة غير متاحة ضمن صلاحياتك.', STUDENT_NOT_IN_GROUP: 'الطالب غير مقيد في مجموعة هذه الحصة.' };
+  return map[error.code] || map[error.message] || 'تعذر إتمام الطلب. حاول مرة أخرى.';
 }
 function renderAttendanceView(c) {
   if (STATE.currentRole === 'TEACHER') { renderTeacherAttendanceView(c); return; }
@@ -3608,12 +3614,14 @@ function renderAttendanceView(c) {
   if (state.groupId && !STATE.groups.some(function(group) { return String(group.id) === state.groupId; })) { state.groupId = ''; state.rows = []; state.key = ''; state.sequence++; state.loading = false; }
   c.innerHTML = '<div class="view-header"><div class="view-title-group"><h1>سجل الحضور والغياب اليومي</h1><p>كود واحد ثابت للطالب في كل مجموعاته. اختر المجموعة واليوم قبل المسح.</p></div><div class="view-actions"><div class="field"><label for="attDateInput">يوم الحضور</label><input type="date" id="attDateInput" min="1900-01-01" max="2199-12-31" value="' + safeText(state.date) + '" onchange="attendanceSelectionChanged()"></div><div class="field"><label for="attGroupSelect">المجموعة المخصصة</label><select id="attGroupSelect" onchange="attendanceSelectionChanged()"><option value="">اختر المجموعة</option>' + STATE.groups.map(function(g) { return '<option value="' + g.id + '"' + (String(g.id) === state.groupId ? ' selected' : '') + '>مجموعة #' + g.id + ' - ' + safeText(g.grade) + ' (' + safeText(g.time) + ')</option>'; }).join('') + '</select></div></div></div>' +
     '<section class="panel"><h2 class="panel-title">تسجيل الحضور بالكود الثابت</h2><p class="monthly-note">يمكنك استخدام قارئ الباركود الذي يكتب الكود ثم Enter، أو إدخال رقم الطالب يدويا. التسجيل للمجموعة واليوم المختارين فقط، ولا ينقل الطالب إلى مجموعة أخرى.</p><form id="attCodeForm" class="attendance-code-form" onsubmit="return scanSelectedAttendance(event)"><div class="field"><label for="attStudentCode">كود الطالب</label><input id="attStudentCode" type="text" dir="ltr" autocomplete="off" maxlength="50" placeholder="STUDENT:1001" value="' + safeText(state.code) + '" oninput="ATTENDANCE_PAGE.code=this.value" required></div><button class="btn btn-success" type="submit" data-att-write>تسجيل الحضور</button></form><p class="monthly-note">الكود ثابت ولا يتغير عند إضافة الطالب إلى مجموعة. السجل الحالي لكل طالب ومجموعة ويوم، وليس لكل حصة بتوقيت مختلف في اليوم نفسه.</p><p id="attCodeMessage" role="status" aria-live="polite">' + safeText(state.message) + '</p></section>' +
+    '<section class="panel" id="attSessionPanel"><div class="monthly-controls"><h2 class="panel-title">تسجيل الحضور لكل حصة</h2><span class="monthly-note">للحصص المجدولة في اليوم المختار. التسجيل هنا لكل حصة، ويظهر مرة واحدة في السجل اليومي.</span></div><div id="attSessionBody"></div></section>' +
     '<section class="panel"><div class="monthly-controls"><h2 class="panel-title">متابعة الغياب والتأخير</h2><span class="monthly-note">قراءة فقط: القائمة تُبنى من سجل الحضور، ولا تُرسل أي رسائل من هنا.</span></div><div id="attFollowUpBody"></div></section>' +
     '<section class="panel"><div class="monthly-controls"><h2 class="panel-title">طلاب المجموعة وحالتهم المسجلة</h2><button class="btn btn-secondary btn-sm" type="button" onclick="refreshAttendanceTable()">تحديث السجل</button><button class="btn btn-success btn-sm" type="button" data-att-write onclick="bulkMarkAttendance(\'PRESENT\')">تحضير كل طلاب المجموعة</button></div><div class="table-wrapper" id="attendanceTableContainer"></div></section>';
   drawAttendanceRoster();
   setAttendanceBusy(state.busy);
   if (state.groupId && state.key !== attendanceKey() && !state.loading) refreshAttendanceTable();
   loadAttendanceFollowUp();
+  loadAttendanceSessions();
 }
 function setAttendanceBusy(busy) {
   var selected = Boolean(ATTENDANCE_PAGE.groupId && ATTENDANCE_PAGE.date);
@@ -3630,6 +3638,7 @@ function attendanceSelectionChanged() {
   setAttendanceBusy(false);
   refreshAttendanceTable();
   loadAttendanceFollowUp();
+  loadAttendanceSessions();
 }
 function drawAttendanceRoster() {
   var container = document.getElementById('attendanceTableContainer'), state = ATTENDANCE_PAGE;
@@ -3685,6 +3694,61 @@ function drawAttendanceFollowUp(data) {
     list('غائبون اليوم', data.today.absent, noRecords ? 'لا يوجد سجل حضور لهذا اليوم.' : 'لا يوجد غياب مسجل اليوم.', 'مرات الغياب') +
     list('متأخرون اليوم', data.today.late, noRecords ? 'لا يوجد سجل حضور لهذا اليوم.' : 'لا يوجد تأخير مسجل اليوم.', 'مرات التأخير') +
     list('غياب متكرر', data.repeated, 'لا يوجد طالب تجاوز حد الغياب في هذه المدة.', 'مرات الغياب');
+}
+
+function loadAttendanceSessions() {
+  var body = document.getElementById('attSessionBody');
+  if (!body || STATE.currentRole === 'TEACHER') return;
+  var state = ATTENDANCE_PAGE;
+  if (!state.groupId || !state.date) { body.innerHTML = '<p class="monthly-empty">اختر المجموعة ويوم الحضور لعرض حصص اليوم.</p>'; return; }
+  body.innerHTML = '<p class="monthly-empty" role="status">جارٍ تحميل حصص اليوم...</p>';
+  api('/api/center/sessions?date=' + encodeURIComponent(state.date)).then(function(data) {
+    var node = document.getElementById('attSessionBody'); if (!node) return;
+    var sessions = (data.items || []).filter(function(item) { return String(item.groupId) === String(state.groupId); });
+    if (!sessions.length) { node.innerHTML = '<p class="monthly-note">لا توجد حصص مجدولة لهذه المجموعة في هذا اليوم. سجل الحضور اليومي شغال زي ما هو.</p>'; return; }
+    node.innerHTML = sessions.map(function(item) {
+      return '<div class="session-mark-row"><div><strong dir="ltr">' + safeText(item.startsAt) + ' - ' + safeText(item.endsAt) + '</strong> <span class="monthly-note">' + safeText(item.topic || item.status) + '</span></div><button class="btn btn-secondary btn-sm" type="button" onclick="openSessionRoster(\'' + item.id + '\')">فتح الحصة للحضور</button></div>';
+    }).join('') + '<div id="attSessionRoster"></div>';
+  }).catch(function(error) {
+    var node = document.getElementById('attSessionBody');
+    if (node) node.innerHTML = '<p class="monthly-empty" role="alert">' + safeText(attendanceError(error)) + '</p>';
+  });
+}
+
+function openSessionRoster(sessionId) {
+  var target = document.getElementById('attSessionRoster');
+  if (!target) return;
+  target.innerHTML = '<p class="monthly-empty" role="status">جارٍ تحميل طلاب الحصة...</p>';
+  api('/api/center/attendance/session?sessionId=' + encodeURIComponent(sessionId)).then(function(data) {
+    drawSessionRoster(sessionId, data);
+  }).catch(function(error) {
+    var node = document.getElementById('attSessionRoster');
+    if (node) node.innerHTML = '<p class="monthly-empty" role="alert">' + safeText(attendanceError(error)) + '</p>';
+  });
+}
+
+function drawSessionRoster(sessionId, data) {
+  var target = document.getElementById('attSessionRoster');
+  if (!target || !data || !data.session) return;
+  target.innerHTML = '<p class="monthly-note" role="status">حصة ' + safeText(data.session.startsAt) + ' - ' + safeText(data.session.endsAt) + ' — تم تسجيل ' + data.marked + ' من ' + data.total + '</p>' +
+    monthlyTable(['الطالب', 'حالة الحصة', 'تسجيل الحضور'], data.students.map(function(student) {
+      return '<tr><td>' + safeText(student.name) + '</td><td>' + attendanceStatusBadge(student.status) + '</td><td><div class="attendance-row-actions">' + [['PRESENT', 'حاضر', 'success'], ['ABSENT', 'غائب', 'danger'], ['LATE', 'متأخر', 'secondary'], ['EXCUSED', 'بعذر', 'secondary']].map(function(item) { return '<button type="button" class="btn btn-sm btn-' + item[2] + '" data-att-write onclick="markSessionAttendance(\'' + sessionId + '\',' + student.studentId + ',\'' + item[0] + '\')">' + item[1] + '</button>'; }).join('') + '</div></td></tr>';
+    }), 'لا يوجد طلاب مقيدون بهذه المجموعة.');
+}
+
+function markSessionAttendance(sessionId, studentId, status) {
+  if (ATTENDANCE_PAGE.busy) return;
+  ATTENDANCE_PAGE.busy = true; setAttendanceBusy(true);
+  api('/api/center/attendance/session', { method: 'POST', body: JSON.stringify({ sessionId: sessionId, studentId: studentId, status: status }) }).then(function() {
+    ATTENDANCE_PAGE.busy = false; setAttendanceBusy(false);
+    openSessionRoster(sessionId);
+    refreshAttendanceTable();
+    loadAttendanceFollowUp();
+  }).catch(function(error) {
+    ATTENDANCE_PAGE.busy = false; setAttendanceBusy(false);
+    var node = document.getElementById('attSessionRoster');
+    if (node) node.innerHTML = '<p class="monthly-empty" role="alert">' + safeText(attendanceError(error)) + '</p>';
+  });
 }
 function selectedAttendanceWrite(payload, scan) {
   if (STATE.currentRole === 'TEACHER') return Promise.resolve();
