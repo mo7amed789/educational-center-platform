@@ -191,8 +191,10 @@ describe('activity log client', () => {
 
   it('summarizes metadata without inventing values and rejects bad input', () => {
     const { ctx } = fixture();
-    expect(ctx.activityDetails('{"month":"2026-11","count":3}')).toBe('month: 2026-11 · count: 3');
-    expect(ctx.activityDetails('{"nested":{"a":1},"empty":"","amount":50}')).toBe('amount: 50');
+    expect(ctx.activityDetails('{"month":"2026-11","count":3}')).toBe('الشهر: 2026-11 · العدد: 3');
+    expect(ctx.activityDetails('{"nested":{"a":1},"empty":"","amount":50}')).toBe('المبلغ: 50');
+    expect(ctx.activityDetails('{"status":"PRESENT","method":"CASH"}')).toBe('الحالة: حاضر · طريقة الدفع: نقدي');
+    expect(ctx.activityDetails('{"unmappedKey":"X","status":"WHATEVER"}')).toBe('unmappedKey: X · الحالة: WHATEVER');
     expect(ctx.activityDetails('not json')).toBe('');
     expect(ctx.activityDetails('')).toBe('');
     expect(ctx.activityTime('not a date')).toBe('');
