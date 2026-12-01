@@ -181,3 +181,48 @@
  .kiosk-profile .data-table td { display:flex; justify-content:space-between; gap:14px; padding:9px 4px; border:0; white-space:normal; }
  .kiosk-profile td::before { content:attr(data-label); color:var(--tx-muted); flex-shrink:0; max-width:45%; }
                               }
+
+.learning-attendance-alerts { border-inline-start:4px solid var(--wn); }
+.learning-alert-summary { display:flex;gap:8px;flex-wrap:wrap;margin:16px 0; }
+.learning-attendance-alerts .learning-day-card { background:var(--bg-surface-elevated); }
+
+.collection-actions { background:linear-gradient(130deg,var(--bg-surface),var(--pr-subtle)); }
+.collection-actions-grid { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:18px; }
+.collection-actions-grid button { cursor:pointer;text-align:start;border:1px solid var(--border);border-radius:18px;padding:18px;background:var(--bg-surface);color:var(--tx);font:inherit;display:grid;gap:8px; }
+.collection-actions-grid button:hover { border-color:var(--pr);transform:translateY(-2px); }
+.collection-actions-grid strong { font-family:var(--font-num);font-size:30px;color:var(--pr); }
+.collection-actions-grid small { color:var(--tx-muted); }
+.collection-warning { border-inline-start:3px solid var(--wn);padding:12px;background:var(--bg-surface);border-radius:8px; }
+@media(max-width:600px) { .collection-actions-grid { grid-template-columns:1fr;gap:10px; } .collection-actions-grid button { padding:14px; } }
+
+.collection-eyebrow { color:var(--pr);font-size:13px;font-weight:600; }
+
+@media print {
+  body:has(#receiptModal[open]) { background:#fff!important;color:#111!important;overflow:visible!important; }
+  body:has(#receiptModal[open]) > :not(#receiptModal) { display:none!important; }
+  body:has(#receiptModal[open]) #receiptModal { position:static!important;inset:auto!important;width:100%!important;max-width:150mm!important;max-height:none!important;overflow:visible!important;margin:0 auto!important;padding:8mm!important;transform:none!important;animation:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#fff!important;color:#111!important; }
+  #receiptModal::backdrop { display:none!important; }
+  #receiptModal .modal-header, #receiptModal button { display:none!important; }
+  #receiptModal .receipt-voucher { box-shadow:none!important;border:1px solid #bbb!important;background:#fff!important;color:#111!important;break-inside:avoid; }
+  #receiptModal .receipt-row { color:#111!important; }
+}
+
+.setup-guide { border:1px solid var(--border-focus); }
+.setup-guide-steps { list-style:none;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:20px 0 0; }
+.setup-guide-steps li { padding:18px;border-radius:18px;background:var(--bg-surface-elevated); }
+.setup-guide-steps li>span { display:block;font-size:12px;color:var(--pr);margin-bottom:12px; }
+.setup-guide-steps strong { font-size:17px; }
+.setup-guide-steps p { color:var(--tx-muted);font-size:13px;line-height:1.8; }
+@media(max-width:600px) { .setup-guide-steps { grid-template-columns:1fr; } }
+
+@media(max-width:600px) {
+ .billing-table { display:block;min-width:0!important;width:100%; }
+ .billing-table thead { display:none; }
+ .billing-table tbody,.billing-table tr { display:block; }
+ .billing-table tr { padding:14px;border-bottom:1px solid var(--border); }
+ .billing-table td { display:flex;justify-content:space-between;align-items:center;gap:10px;white-space:normal!important;border:0!important;padding:6px!important;overflow-wrap:anywhere; }
+ .billing-table td::before { content:attr(data-label);color:var(--tx-muted);font-size:12px;flex-shrink:0; }
+ .billing-table td:first-child { font-size:16px;margin-bottom:8px; }
+ .billing-table td:last-child { justify-content:flex-end; }
+ .billing-table td:last-child::before { display:none; }
+}
