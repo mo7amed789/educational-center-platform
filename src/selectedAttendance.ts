@@ -3,15 +3,13 @@ import type { Prisma, User } from '@prisma/client';
 import { z } from 'zod';
 import { requireUser } from './auth.js';
 import { authorize } from './authorization.js';
+import { calendarDate } from './dateInput.js';
 import { prisma } from './prisma.js';
 import { assignedGroupScope, isBranchBound } from './resourceScopes.js';
 
 // The existing attendance identity is student + group + date, not a timed lesson.
 const id = z.number().int().positive().max(2147483647);
-const date = z.string().regex(/^(19|20|21)\d{2}-\d{2}-\d{2}$/).refine((value) => {
-  const parsed = new Date(value + 'T00:00:00Z');
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-});
+const date = calendarDate;
 const selection = z.object({ groupId: z.coerce.number().pipe(id), date });
 const scanInput = selection.extend({ code: z.string().trim().min(1).max(50) });
 const manualInput = selection.extend({ studentId: id, status: z.enum(['PRESENT', 'ABSENT', 'LATE', 'EXCUSED']) });

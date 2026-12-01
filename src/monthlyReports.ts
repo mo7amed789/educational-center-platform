@@ -4,13 +4,11 @@ import { prisma } from './prisma.js';
 import { requireUser } from './auth.js';
 import { authorize } from './authorization.js';
 import { assignedGroupScope, isBranchBound } from './resourceScopes.js';
+import { calendarDate } from './dateInput.js';
 import { readMonthlyLearningReport, readLearningReport, learningGroupInclude, groupLabel } from './learningReports.js';
 
 const monthSchema = z.string().regex(/^(19|20|21)\d{2}-(0[1-9]|1[0-2])$/);
-const dateSchema = z.string().regex(/^(19|20|21)\d{2}-\d{2}-\d{2}$/).refine((value) => {
-  const date = new Date(value + 'T00:00:00Z');
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
-});
+const dateSchema = calendarDate;
 const reportQuery = z.object({ month: monthSchema, studentId: z.coerce.number().int().positive() });
 const gradeInput = z.object({
   studentId: z.coerce.number().int().positive(), groupId: z.coerce.number().int().positive(),

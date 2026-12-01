@@ -1,3 +1,4 @@
+import { calendarDate } from './dateInput.js';
 import { centerDate, centerDayBounds, centerMonth, effectiveSubscriptionStatus, paidFeesWithoutPayment, paymentOutcome, scanAttendanceStatus } from './businessRules.js';
 import { assertLearningSchemaReady } from './schemaReadiness.js';
 import { registerNotificationRoutes } from './notifications.js';
@@ -36,10 +37,7 @@ function assertProductionConfig(): void {
 }
 
 const financeMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
-const financeDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
-  const date = new Date(value + 'T00:00:00Z');
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
-});
+const financeDate = calendarDate;
 
 export function buildApp() {
   const app = Fastify({ logger: process.env.NODE_ENV === 'test' ? false : { serializers: { req(request) { return { method: request.method, url: request.url?.split('?')[0], remoteAddress: request.ip }; } } }, bodyLimit: 1024 * 1024 });
@@ -407,6 +405,7 @@ export function buildApp() {
       action: z.string().trim().max(60).optional(),
       entity: z.string().trim().max(40).optional(),
       entityId: z.string().trim().max(60).optional(),
+      // The log answers 400 INVALID_DATE_RANGE for a bad day, so keep the shape check here and let centerDayBounds reject the rest.
       from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     }).parse(request.query);
@@ -436,7 +435,7 @@ export function buildApp() {
   app.get('/api/center/sessions', async (request, reply) => {
     const user = await requireUser(request, reply); if (!user) return;
     if (!user.centerId || !(await authorize(user.id, 'groups.view', { centerId: user.centerId }))) return reply.code(403).send({ error: 'FORBIDDEN' });
-    const query = z.object({ status: z.enum(['scheduled', 'active', 'completed', 'cancelled']).optional(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).parse(request.query);
+    const query = z.object({ status: z.enum(['scheduled', 'active', 'completed', 'cancelled']).optional(), date: calendarDate.optional() }).parse(request.query);
     let groupScope: Record<string, unknown> = branchScope(user);
     if (user.role === 'TEACHER') {
       const teacher = await prisma.teacher.findFirst({ where: { userId: user.id, centerId: user.centerId }, select: { id: true } });
@@ -474,7 +473,7 @@ export function buildApp() {
   app.get('/api/center/attendance', async (request, reply) => {
     const user = await requireUser(request, reply); if (!user) return;
     if (!user.centerId || !(await authorize(user.id, 'attendance.view', { centerId: user.centerId }))) return reply.code(403).send({ error: 'FORBIDDEN' });
-    const query = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), groupId: z.coerce.number().int().positive().optional() }).parse(request.query);
+    const query = z.object({ date: calendarDate.optional(), groupId: z.coerce.number().int().positive().optional() }).parse(request.query);
     let studentScope: Record<string, unknown> | undefined;
     let groupScope: Record<string, unknown> = branchScope(user);
     if (user.role === 'TEACHER') {
@@ -493,7 +492,7 @@ export function buildApp() {
   app.post('/api/center/attendance', async (request, reply) => {
     const user = await requireUser(request, reply); if (!user) return;
     if (!user.centerId || ['TEACHER', 'STUDENT', 'GUARDIAN'].includes(user.role) || !(await authorize(user.id, 'attendance.create', { centerId: user.centerId }))) return reply.code(403).send({ error: 'FORBIDDEN' });
-    const input = z.object({ studentId: z.coerce.number().int().positive(), groupId: z.coerce.number().int().positive(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), status: z.enum(['PRESENT', 'ABSENT', 'LATE', 'EXCUSED']), note: z.string().trim().max(500).optional() }).parse(request.body);
+    const input = z.object({ studentId: z.coerce.number().int().positive(), groupId: z.coerce.number().int().positive(), date: calendarDate, status: z.enum(['PRESENT', 'ABSENT', 'LATE', 'EXCUSED']), note: z.string().trim().max(500).optional() }).parse(request.body);
     const result = await prisma.$transaction(async (tx) => {
       const enrollment = await tx.enrollment.findFirst({ where: { studentId: input.studentId, groupId: input.groupId, student: { centerId: user.centerId! }, group: branchScope(user) }, include: { group: { include: { teacher: { select: { userId: true, centerId: true } } } } } });
       if (!enrollment) return { error: 'INVALID_ENROLLMENT' } as const;

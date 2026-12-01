@@ -5,11 +5,12 @@ import type { Prisma, User } from '@prisma/client';
 import { z } from 'zod';
 import { requireUser } from './auth.js';
 import { authorize } from './authorization.js';
+import { calendarDate } from './dateInput.js';
 import { prisma } from './prisma.js';
 import type { Permission } from './permissions.js';
 import { groupLabel, learningGroupInclude } from './learningReports.js';
 
-const day = z.string().regex(/^(19|20|21)\d{2}-\d{2}-\d{2}$/).refine(value => { const d = new Date(value + 'T00:00:00Z'); return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === value; });
+const day = calendarDate;
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const timezone = z.string().trim().min(1).max(80).refine(value => { try { if (value !== 'UTC' && !value.includes('/')) return false; new Intl.DateTimeFormat('en', { timeZone: value }); return true; } catch { return false; } });
 const createInput = z.object({ groupId: z.number().int().positive().max(2147483647), title: z.string().trim().min(1).max(160), date: day, startsAt: time, endsAt: time, timezone, maxScore: z.number().finite().positive().max(1000000) }).strict().refine(value => value.endsAt > value.startsAt);
