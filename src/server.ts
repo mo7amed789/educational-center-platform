@@ -288,7 +288,7 @@ export function buildApp() {
     addSheet('Subscriptions', subscriptions.map((item) => ({ studentId: item.studentId, groupId: item.groupId, month: item.month, amount: item.amount, discount: item.discount, dueOn: item.dueOn, status: item.status })));
     const output = Buffer.from(await workbook.xlsx.writeBuffer());
     await prisma.auditLog.create({ data: { centerId: user.centerId, userId: user.id, action: 'excel.export', entity: 'Workbook', metadata: JSON.stringify({ teachers: teachers.length, groups: groups.length, students: students.length, attendance: attendance.length, subscriptions: subscriptions.length }) } });
-    return reply.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').header('Content-Disposition', `attachment; filename="center-export-${new Date().toISOString().slice(0, 10)}.xlsx"`).send(output);
+    return reply.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').header('Content-Disposition', `attachment; filename="center-export-${centerDate()}.xlsx"`).send(output);
   });
 
   app.get('/api/students', async (request, reply) => {
