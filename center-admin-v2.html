@@ -1917,6 +1917,19 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
  .grade-record-list td::before { content:attr(data-label); color:var(--tx-muted); flex-shrink:0; }
 }
 
+
+/* Activity log: stacked rows on narrow screens so no column is clipped */
+@media (max-width: 720px) {
+  .activity-table { display:block; min-width:0; width:100%; }
+  .activity-table thead { display:none; }
+  .activity-table tbody, .activity-table tr { display:block; }
+  .activity-table tr { border-bottom:1px solid var(--border); padding:12px 0; }
+  .activity-table td { display:flex; justify-content:space-between; gap:12px; white-space:normal; overflow-wrap:anywhere; padding:7px; border:0; }
+  .activity-table td::before { content:attr(data-label); color:var(--tx-muted); flex-shrink:0; }
+  .activity-table td[data-label="التفاصيل"] { display:block; }
+  .activity-table td[data-label="التفاصيل"]::before { display:block; margin-bottom:2px; }
+  .activity-table td[data-label="التاريخ والوقت"] span { white-space:nowrap; }
+}
 </style>
 <link rel="stylesheet" href="/assets/platform-theme.css">
 </head>
@@ -2444,6 +2457,7 @@ var ALL_TABS = [
   { id: 'subscriptions', title: 'الاشتراكات والفوترة', icon: 'receipt', roles: ['SUPER_ADMIN', 'CENTER_OWNER', 'CENTER_ADMIN', 'BRANCH_ADMIN', 'ACCOUNTANT'] },
   { id: 'reports', title: 'التقارير المالية', icon: 'chart', roles: ['SUPER_ADMIN', 'CENTER_OWNER', 'CENTER_ADMIN', 'ACCOUNTANT'] },
   { id: 'staff', title: 'الموظفون والصلاحيات', icon: 'shield', roles: ['SUPER_ADMIN', 'CENTER_OWNER', 'CENTER_ADMIN'] },
+  { id: 'activity', title: 'سجل النشاط', icon: 'shield', roles: ['SUPER_ADMIN', 'CENTER_OWNER', 'CENTER_ADMIN'] },
   { id: 'portal_teacher', title: 'بوابة المدرس', icon: 'teacher', roles: ['TEACHER'] },
   { id: 'portal_student', title: 'بوابة الطالب', icon: 'student', roles: ['STUDENT'] },
   { id: 'portal_parent', title: 'بوابة ولي الأمر', icon: 'parent', roles: ['GUARDIAN'] },
@@ -2614,6 +2628,7 @@ function renderActiveView() {
     case 'subscriptions': renderSubscriptionsView(container); break;
     case 'reports': renderReportsView(container); break;
     case 'staff': renderStaffView(container); break;
+    case 'activity': renderActivityView(container); break;
     case 'portal_teacher': renderTeacherPortalView(container); break;
     case 'portal_student': renderStudentPortalView(container); break;
     case 'portal_parent': renderParentPortalView(container); break;
@@ -2622,6 +2637,140 @@ function renderActiveView() {
     default: renderDashboardView(container); break;
   }
 }
+
+/* ACTIVITY LOG VIEW */
+var ACTIVITY = { from: '', to: '', action: '', page: 1, pageSize: 50, items: [], total: 0, loaded: false, loading: false, error: '', sequence: 0 };
+var ACTIVITY_ROLES = { SUPER_ADMIN: 'مدير النظام', CENTER_OWNER: 'مالك المركز', CENTER_ADMIN: 'مدير المركز', BRANCH_ADMIN: 'مدير فرع', RECEPTIONIST: 'استقبال', ACCOUNTANT: 'محاسب', TEACHER: 'مدرس', STUDENT: 'طالب', GUARDIAN: 'ولي أمر' };
+var ACTIVITY_ACTION_GROUPS = [
+  ['', 'كل الإجراءات'], ['auth.', 'الدخول والحساب'], ['students.', 'الطلاب'], ['teachers.', 'المدرسون'],
+  ['groups.', 'المجموعات'], ['classrooms.', 'القاعات'], ['sessions.', 'الحصص'], ['attendance.', 'الحضور'],
+  ['subscription.', 'الاشتراكات'], ['finance.', 'المالية والمدفوعات'], ['exams.', 'الامتحانات'],
+  ['grades.', 'الدرجات'], ['excel.', 'ملفات Excel'], ['legacy.', 'الاستيراد القديم']
+];
+var ACTIVITY_LABELS = {
+  'auth.login': 'تسجيل دخول', 'auth.mfa.enable': 'تفعيل التحقق بخطوتين', 'auth.mfa.disable': 'إيقاف التحقق بخطوتين', 'auth.password.change': 'تغيير كلمة المرور',
+  'legacy.import': 'استيراد البيانات القديمة', 'excel.import': 'استيراد ملف Excel', 'excel.export': 'تصدير ملف Excel',
+  'finance.payment': 'تسجيل دفعة', 'finance.backfill_payments': 'إنشاء سجلات دفع للشهور المدفوعة',
+  'students.create': 'إضافة طالب', 'students.update': 'تعديل بيانات طالب', 'students.delete': 'حذف طالب',
+  'teachers.create': 'إضافة مدرس', 'teachers.update': 'تعديل بيانات مدرس', 'teachers.delete': 'حذف مدرس',
+  'groups.create': 'إضافة مجموعة', 'groups.update': 'تعديل مجموعة', 'groups.delete': 'حذف مجموعة',
+  'classrooms.create': 'إضافة قاعة', 'sessions.update': 'تعديل حصة',
+  'attendance.record': 'تسجيل حضور', 'attendance.scan': 'حضور من كشك المسح', 'subscription.record': 'تسجيل اشتراك',
+  'exams.create': 'إنشاء امتحان', 'exams.result': 'تسجيل نتيجة', 'exams.late_result': 'تسجيل نتيجة متأخرة',
+  'exams.publish': 'نشر النتائج', 'exams.correct_result': 'تصحيح نتيجة', 'grades.record': 'تسجيل درجة'
+};
+
+function activityLabel(action) {
+  var key = String(action || '');
+  return ACTIVITY_LABELS[key] || key.replace(/[._]/g, ' ') || 'إجراء غير معروف';
+}
+function activityTime(value) {
+  if (!value) return '';
+  var date = new Date(value);
+  if (isNaN(date.getTime())) return '';
+  try { return date.toLocaleString('ar-EG', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }); }
+  catch (error) { return date.toISOString().slice(0, 16).replace('T', ' '); }
+}
+function activityDetails(metadata) {
+  if (!metadata) return '';
+  var parsed = null;
+  try { parsed = typeof metadata === 'string' ? JSON.parse(metadata) : metadata; } catch (error) { return ''; }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return '';
+  return Object.keys(parsed).slice(0, 4).map(function(key) {
+    var value = parsed[key];
+    if (value === null || value === undefined || value === '' || typeof value === 'object') return '';
+    return key + ': ' + String(value).slice(0, 40);
+  }).filter(function(part) { return part; }).join(' · ');
+}
+function activityQuery() {
+  var params = ['page=' + ACTIVITY.page, 'pageSize=' + ACTIVITY.pageSize];
+  if (ACTIVITY.action) params.push('action=' + encodeURIComponent(ACTIVITY.action));
+  if (ACTIVITY.from) params.push('from=' + encodeURIComponent(ACTIVITY.from));
+  if (ACTIVITY.to) params.push('to=' + encodeURIComponent(ACTIVITY.to));
+  return '/api/center/audit-logs?' + params.join('&');
+}
+function loadActivity() {
+  if (!STATE.currentUser || !canNavigate('activity')) return Promise.resolve();
+  var sequence = ++ACTIVITY.sequence, epoch = STATE.sessionEpoch;
+  ACTIVITY.loading = true; ACTIVITY.error = '';
+  if (STATE.activeView === 'activity') { var holder = document.getElementById('appMain'); if (holder) renderActivityView(holder); }
+  return api(activityQuery()).then(function(res) {
+    if (sequence !== ACTIVITY.sequence || epoch !== STATE.sessionEpoch || !STATE.currentUser) return;
+    ACTIVITY.items = res.items || []; ACTIVITY.total = res.total || 0;
+    if (res.page) ACTIVITY.page = res.page;
+    ACTIVITY.loaded = true;
+  }).catch(function(error) {
+    if (sequence === ACTIVITY.sequence && epoch === STATE.sessionEpoch) ACTIVITY.error = error.message || 'تعذر تحميل سجل النشاط.';
+  }).finally(function() {
+    if (sequence !== ACTIVITY.sequence || epoch !== STATE.sessionEpoch) return;
+    ACTIVITY.loading = false;
+    if (STATE.activeView === 'activity') { var c = document.getElementById('appMain'); if (c) renderActivityView(c); }
+  });
+}
+function activityFilter(key, value) {
+  ACTIVITY[key] = value || ''; ACTIVITY.page = 1; ACTIVITY.loaded = false; ACTIVITY.error = ''; ACTIVITY.sequence++;
+  loadActivity();
+}
+function activityPage(delta) { ACTIVITY.page = Math.max(1, ACTIVITY.page + delta); ACTIVITY.loaded = false; loadActivity(); }
+function renderActivityView(c) {
+  if (!ACTIVITY.loaded && !ACTIVITY.loading && !ACTIVITY.error) loadActivity();
+  var rows = ACTIVITY.loading || ACTIVITY.error ? [] : ACTIVITY.items;
+  var lastPage = Math.max(1, Math.ceil(ACTIVITY.total / ACTIVITY.pageSize));
+  var filtered = !!(ACTIVITY.from || ACTIVITY.to || ACTIVITY.action);
+  var summary = ACTIVITY.error
+    ? safeText(ACTIVITY.error) + ' <button type="button" class="btn btn-secondary btn-sm" onclick="loadActivity()">إعادة المحاولة</button>'
+    : ACTIVITY.loading ? 'جار التحميل...'
+    : ACTIVITY.total + (filtered ? ' عملية مطابقة للفلتر' : ' عملية مسجلة') + (lastPage > 1 ? ' — صفحة ' + ACTIVITY.page + ' من ' + lastPage : '');
+
+  c.innerHTML = `
+    <div class="view-header">
+      <div class="view-title-group">
+        <h1>سجل النشاط</h1>
+        <p>كل عملية مسجلة على هذا المركز: من قام بها، ومتى، وأي سجل تغيّر. للعرض فقط ولا يعدّل شيئاً.</p>
+      </div>
+      <div class="view-actions"><button type="button" class="btn btn-secondary btn-sm" onclick="loadActivity()">تحديث</button></div>
+    </div>
+
+    <div class="panel" id="activityFilters" style="margin-bottom:16px">
+      <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">
+        <div class="field"><label for="activityFrom">من تاريخ</label><input id="activityFrom" type="date" value="${safeText(ACTIVITY.from)}" onchange="activityFilter('from', this.value)"></div>
+        <div class="field"><label for="activityTo">إلى تاريخ</label><input id="activityTo" type="date" value="${safeText(ACTIVITY.to)}" onchange="activityFilter('to', this.value)"></div>
+        <div class="field"><label for="activityAction">نوع الإجراء</label><select id="activityAction" onchange="activityFilter('action', this.value)">${ACTIVITY_ACTION_GROUPS.map(function(option) { return '<option value="' + option[0] + '"' + (option[0] === ACTIVITY.action ? ' selected' : '') + '>' + option[1] + '</option>'; }).join('')}</select></div>
+        ${filtered ? '<button type="button" class="btn btn-secondary btn-sm" onclick="activityFilter(\'from\', \'\');activityFilter(\'to\', \'\');activityFilter(\'action\', \'\')">مسح الفلتر</button>' : ''}
+      </div>
+      <p id="activitySummary" role="status" style="margin:8px 0 0">${summary}</p>
+    </div>
+
+    ${!rows.length && !ACTIVITY.loading && !ACTIVITY.error ? '<div class="panel" style="text-align:center;padding:28px" role="status">لا يوجد نشاط مسجل يطابق هذا البحث.</div>' : ''}
+    <div class="panel" style="padding:0;overflow:hidden;${!rows.length ? 'display:none' : ''}">
+      <div class="table-wrapper" style="border:none">
+        <table class="data-table activity-table">
+          <thead>
+            <tr><th>التاريخ والوقت</th><th>المستخدم</th><th>الإجراء</th><th>السجل</th><th>التفاصيل</th></tr>
+          </thead>
+          <tbody>
+            ${rows.map(function(row) {
+              var actor = row.user && row.user.name ? safeText(row.user.name) : (row.userId ? 'مستخدم محذوف' : 'النظام');
+              var role = row.user && row.user.role ? (ACTIVITY_ROLES[row.user.role] || safeText(row.user.role)) : '';
+              var details = activityDetails(row.metadata);
+              return `
+                <tr>
+                  <td data-label="التاريخ والوقت"><span style="font-family:var(--font-num)">${safeText(activityTime(row.createdAt))}</span></td>
+                  <td data-label="المستخدم"><strong>${actor}</strong>${role ? '<small style="display:block;color:var(--tx-muted)">' + role + '</small>' : ''}</td>
+                  <td data-label="الإجراء">${safeText(activityLabel(row.action))}</td>
+                  <td data-label="السجل">${safeText(row.entity || '')}${row.entityId ? '<small style="display:block;color:var(--tx-muted);font-family:var(--font-num)">#' + safeText(String(row.entityId).slice(0, 24)) + '</small>' : ''}</td>
+                  <td data-label="التفاصيل"><small style="color:var(--tx-muted);font-family:var(--font-num)">${safeText(details)}</small></td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    ${!ACTIVITY.loading && !ACTIVITY.error && lastPage > 1 ? `<div style="display:flex;gap:12px;align-items:center;justify-content:center;margin-top:12px"><button type="button" class="btn btn-secondary btn-sm" ${ACTIVITY.page <= 1 ? 'disabled' : ''} onclick="activityPage(-1)">السابق</button><span style="font-family:var(--font-num)">${ACTIVITY.page} / ${lastPage}</span><button type="button" class="btn btn-secondary btn-sm" ${ACTIVITY.page >= lastPage ? 'disabled' : ''} onclick="activityPage(1)">التالي</button></div>` : ''}
+  `;
+}
+/* ACTIVITY LOG VIEW END */
 
 /* 1. DASHBOARD VIEW */
 function renderDashboardView(c) {
