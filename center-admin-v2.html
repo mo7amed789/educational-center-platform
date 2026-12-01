@@ -3608,10 +3608,12 @@ function renderAttendanceView(c) {
   if (state.groupId && !STATE.groups.some(function(group) { return String(group.id) === state.groupId; })) { state.groupId = ''; state.rows = []; state.key = ''; state.sequence++; state.loading = false; }
   c.innerHTML = '<div class="view-header"><div class="view-title-group"><h1>سجل الحضور والغياب اليومي</h1><p>كود واحد ثابت للطالب في كل مجموعاته. اختر المجموعة واليوم قبل المسح.</p></div><div class="view-actions"><div class="field"><label for="attDateInput">يوم الحضور</label><input type="date" id="attDateInput" min="1900-01-01" max="2199-12-31" value="' + safeText(state.date) + '" onchange="attendanceSelectionChanged()"></div><div class="field"><label for="attGroupSelect">المجموعة المخصصة</label><select id="attGroupSelect" onchange="attendanceSelectionChanged()"><option value="">اختر المجموعة</option>' + STATE.groups.map(function(g) { return '<option value="' + g.id + '"' + (String(g.id) === state.groupId ? ' selected' : '') + '>مجموعة #' + g.id + ' - ' + safeText(g.grade) + ' (' + safeText(g.time) + ')</option>'; }).join('') + '</select></div></div></div>' +
     '<section class="panel"><h2 class="panel-title">تسجيل الحضور بالكود الثابت</h2><p class="monthly-note">يمكنك استخدام قارئ الباركود الذي يكتب الكود ثم Enter، أو إدخال رقم الطالب يدويا. التسجيل للمجموعة واليوم المختارين فقط، ولا ينقل الطالب إلى مجموعة أخرى.</p><form id="attCodeForm" class="attendance-code-form" onsubmit="return scanSelectedAttendance(event)"><div class="field"><label for="attStudentCode">كود الطالب</label><input id="attStudentCode" type="text" dir="ltr" autocomplete="off" maxlength="50" placeholder="STUDENT:1001" value="' + safeText(state.code) + '" oninput="ATTENDANCE_PAGE.code=this.value" required></div><button class="btn btn-success" type="submit" data-att-write>تسجيل الحضور</button></form><p class="monthly-note">الكود ثابت ولا يتغير عند إضافة الطالب إلى مجموعة. السجل الحالي لكل طالب ومجموعة ويوم، وليس لكل حصة بتوقيت مختلف في اليوم نفسه.</p><p id="attCodeMessage" role="status" aria-live="polite">' + safeText(state.message) + '</p></section>' +
+    '<section class="panel"><div class="monthly-controls"><h2 class="panel-title">متابعة الغياب والتأخير</h2><span class="monthly-note">قراءة فقط: القائمة تُبنى من سجل الحضور، ولا تُرسل أي رسائل من هنا.</span></div><div id="attFollowUpBody"></div></section>' +
     '<section class="panel"><div class="monthly-controls"><h2 class="panel-title">طلاب المجموعة وحالتهم المسجلة</h2><button class="btn btn-secondary btn-sm" type="button" onclick="refreshAttendanceTable()">تحديث السجل</button><button class="btn btn-success btn-sm" type="button" data-att-write onclick="bulkMarkAttendance(\'PRESENT\')">تحضير كل طلاب المجموعة</button></div><div class="table-wrapper" id="attendanceTableContainer"></div></section>';
   drawAttendanceRoster();
   setAttendanceBusy(state.busy);
   if (state.groupId && state.key !== attendanceKey() && !state.loading) refreshAttendanceTable();
+  loadAttendanceFollowUp();
 }
 function setAttendanceBusy(busy) {
   var selected = Boolean(ATTENDANCE_PAGE.groupId && ATTENDANCE_PAGE.date);
@@ -3627,6 +3629,7 @@ function attendanceSelectionChanged() {
   var input = document.getElementById('attStudentCode'); if (input) input.value = '';
   setAttendanceBusy(false);
   refreshAttendanceTable();
+  loadAttendanceFollowUp();
 }
 function drawAttendanceRoster() {
   var container = document.getElementById('attendanceTableContainer'), state = ATTENDANCE_PAGE;
@@ -3652,6 +3655,36 @@ function refreshAttendanceTable() {
   }).catch(function(error) {
     if (attendanceCurrent(state, userId, key) && sequence === state.sequence) { state.error = attendanceError(error); state.key = ''; }
   }).finally(function() { if (attendanceCurrent(state, userId, key) && sequence === state.sequence) { state.loading = false; drawAttendanceRoster(); } });
+}
+
+function loadAttendanceFollowUp() {
+  var body = document.getElementById('attFollowUpBody');
+  if (!body || STATE.currentRole === 'TEACHER') return;
+  body.innerHTML = '<p class="monthly-note">جارٍ تحميل قائمة المتابعة...</p>';
+  api('/api/center/attendance/follow-up?date=' + encodeURIComponent(ATTENDANCE_PAGE.date || '') + '&days=14&threshold=3').then(function(data) {
+    drawAttendanceFollowUp(data);
+  }).catch(function(error) {
+    var node = document.getElementById('attFollowUpBody');
+    if (node) node.innerHTML = '<p class="monthly-note">' + safeText(attendanceError(error)) + '</p>';
+  });
+}
+
+function drawAttendanceFollowUp(data) {
+  var body = document.getElementById('attFollowUpBody');
+  if (!body || !data) return;
+  var noRecords = (data.notes || []).indexOf('NO_ATTENDANCE_RECORDED_TODAY') >= 0;
+  function list(title, rows, empty, countLabel) {
+    var head = '<h3 class="panel-title" style="font-size:15px;margin:16px 0 8px">' + safeText(title) + ' (' + rows.length + ')</h3>';
+    if (!rows.length) return head + '<p class="monthly-note">' + safeText(empty) + '</p>';
+    return head + '<div class="table-wrapper"><table class="data-table"><thead><tr><th>الطالب</th><th>المجموعة</th><th>' + safeText(countLabel) + '</th><th>الهاتف</th><th>ولي الأمر</th></tr></thead><tbody>' + rows.map(function(row) {
+      return '<tr><td>' + safeText(row.name) + '</td><td>' + safeText(row.group) + '</td><td>' + (countLabel === 'مرات التأخير' ? row.lates : row.absences) + '</td><td dir="ltr">' + safeText(row.phone || '—') + '</td><td>' + safeText(row.guardian || '—') + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+  }
+  body.innerHTML =
+    '<p class="monthly-note">' + safeText('يوم ' + data.date + ' — آخر ' + data.windowDays + ' يوم، والغياب المتكرر يبدأ من ' + data.threshold + ' مرات.') + (noRecords ? ' <strong>' + safeText('لا يوجد أي سجل حضور لهذا اليوم.') + '</strong>' : '') + '</p>' +
+    list('غائبون اليوم', data.today.absent, noRecords ? 'لا يوجد سجل حضور لهذا اليوم.' : 'لا يوجد غياب مسجل اليوم.', 'مرات الغياب') +
+    list('متأخرون اليوم', data.today.late, noRecords ? 'لا يوجد سجل حضور لهذا اليوم.' : 'لا يوجد تأخير مسجل اليوم.', 'مرات التأخير') +
+    list('غياب متكرر', data.repeated, 'لا يوجد طالب تجاوز حد الغياب في هذه المدة.', 'مرات الغياب');
 }
 function selectedAttendanceWrite(payload, scan) {
   if (STATE.currentRole === 'TEACHER') return Promise.resolve();
