@@ -3172,7 +3172,7 @@ function renderTeachersView(c) {
     <div class="view-header">
       <div class="view-title-group">
         <h1>هيئة التدريس والمحاضرون</h1>
-        <p>إدارة بيانات المعلمين، المواد ال��راسية، وحصص المجموعات التابعة لكل معلم</p>
+        <p>إدارة بيانات المعلمين، المواد الدراسية، وحصص المجموعات التابعة لكل معلم</p>
       </div>
       <div class="view-actions">
         <button class="btn btn-sm" onclick="openAddTeacherModal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> إضافة معلم جديد</button>
@@ -4392,7 +4392,7 @@ function loadGradeGroups() {
   });
 }
 function gradeCodeStudentId(value) {
-  var normalized = String(value || '').trim().replace(/[٠-��]/g, function(digit) { return String(digit.charCodeAt(0) - 1632); }).replace(/[۰-۹]/g, function(digit) { return String(digit.charCodeAt(0) - 1776); });
+  var normalized = String(value || '').trim().replace(/[٠-٩]/g, function(digit) { return String(digit.charCodeAt(0) - 1632); }).replace(/[۰-۹]/g, function(digit) { return String(digit.charCodeAt(0) - 1776); });
   var match = /^(?:STUDENT:|#)?([1-9]\d*)$/i.exec(normalized);
   if (!match) return null;
   var id = Number(match[1]); return Number.isSafeInteger(id) && id <= 2147483647 ? id : null;
