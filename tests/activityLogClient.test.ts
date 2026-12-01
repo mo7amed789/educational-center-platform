@@ -198,4 +198,24 @@ describe('activity log client', () => {
     expect(ctx.activityTime('not a date')).toBe('');
     expect(ctx.activityTime('2026-11-30T21:00:00.000Z')).not.toBe('');
   });
+
+  it('quotes a record label so the onclick attribute stays intact', () => {
+    const { ctx } = fixture();
+    expect(ctx.jsArg('Ahmed')).toBe("'Ahmed'");
+    expect(ctx.jsArg(null)).toBe("''");
+    expect(ctx.jsArg("O'Brien")).toBe("'O\\'Brien'");
+    const tricky = ctx.jsArg('أحمد "علي" & <b>');
+    expect(tricky.indexOf('"')).toBe(-1);
+    expect(tricky.indexOf('<')).toBe(-1);
+    expect(tricky.startsWith("'") && tricky.endsWith("'")).toBe(true);
+  });
+
+  it('keeps the drawer history button a single working attribute', () => {
+    const { ctx } = fixture();
+    const button = `<button type="button" onclick="activityFor('Student', 7, ${ctx.jsArg('أحمد "علي"')})">سجل</button>`;
+    const onclick = (button.match(/onclick="([^"]*)"/) || [])[1] || '';
+    expect(onclick).toBe("activityFor('Student', 7, 'أحمد &quot;علي&quot;')");
+    expect(html.includes('JSON.stringify(safeText(s.name))')).toBe(false);
+    expect(html.includes('jsArg(safeText(s.name))')).toBe(true);
+  });
 });
