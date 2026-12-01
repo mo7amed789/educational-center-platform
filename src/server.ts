@@ -1,4 +1,4 @@
-import { centerDate, centerMonth, effectiveSubscriptionStatus, paidFeesWithoutPayment, paymentOutcome, scanAttendanceStatus } from './businessRules.js';
+import { centerDate, centerDayBounds, centerMonth, effectiveSubscriptionStatus, paidFeesWithoutPayment, paymentOutcome, scanAttendanceStatus } from './businessRules.js';
 import { assertLearningSchemaReady } from './schemaReadiness.js';
 import { registerNotificationRoutes } from './notifications.js';
 import Fastify from 'fastify';
@@ -375,9 +375,33 @@ export function buildApp() {
   app.get('/api/center/audit-logs', async (request, reply) => {
     const user = await requireUser(request, reply); if (!user) return;
     if (!user.centerId || !(await authorize(user.id, 'audit.view', { centerId: user.centerId }))) return reply.code(403).send({ error: 'FORBIDDEN' });
-    const query = z.object({ limit: z.coerce.number().int().min(1).max(200).default(50) }).parse(request.query);
-    const items = await prisma.auditLog.findMany({ where: { centerId: user.centerId }, orderBy: { createdAt: 'desc' }, take: query.limit, select: { id: true, action: true, entity: true, entityId: true, metadata: true, createdAt: true, userId: true } });
-    return { items };
+    const query = z.object({
+      limit: z.coerce.number().int().min(1).max(200).optional(),
+      page: z.coerce.number().int().min(1).max(100000).default(1),
+      pageSize: z.coerce.number().int().min(1).max(200).default(50),
+      action: z.string().trim().max(60).optional(),
+      from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    }).parse(request.query);
+    const pageSize = query.limit ?? query.pageSize;
+    const from = query.from ? centerDayBounds(query.from) : null;
+    const to = query.to ? centerDayBounds(query.to) : null;
+    if ((query.from && !from) || (query.to && !to)) return reply.code(400).send({ error: 'INVALID_DATE_RANGE' });
+    if (from && to && from.start.getTime() > to.start.getTime()) return reply.code(400).send({ error: 'INVALID_DATE_RANGE' });
+    const where: { centerId: string; action?: { startsWith: string }; createdAt?: { gte?: Date; lte?: Date } } = { centerId: user.centerId };
+    if (query.action) where.action = { startsWith: query.action };
+    if (from || to) { where.createdAt = {}; if (from) where.createdAt.gte = from.start; if (to) where.createdAt.lte = to.end; }
+    const total = await prisma.auditLog.count({ where });
+    const lastPage = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(query.page, lastPage);
+    const items = await prisma.auditLog.findMany({
+      where,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      select: { id: true, action: true, entity: true, entityId: true, metadata: true, createdAt: true, userId: true, user: { select: { name: true, role: true } } },
+    });
+    return { items, total, page, pageSize, lastPage };
   });
 
   app.get('/api/center/sessions', async (request, reply) => {

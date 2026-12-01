@@ -15,6 +15,7 @@
 - Finance inputs now reject impossible months/due dates and discounts larger than the fee before writing. Daily browser workflow regression checks are included in CI.
 - Read-only recorded-payment history per pupil/group with paging. Clearly states rows are monthly aggregates, not individual historical receipts. Does not invent transaction dates or offer reprinting from incomplete history.
 - Removed 1000-fee preload from each dashboard refresh.
+- Activity log view (سجل النشاط) for owner and center admins: newest-first audit records with the actor's name and role, Arabic action labels, the affected record, and a metadata summary. Filters by center-local date range and action group, 50-row paging, and a read-only API that now returns the real total, the page it served and the actor. See activity-log.md.
 - Clear failure feedback in the browser: a wrong email or password, an ended session and a refused permission now read as Arabic sentences instead of raw server codes. When the local app is stopped or cannot be reached, one banner appears over the login page and the app with a retry button, and clears itself as soon as a request reaches the server again. Nine regression tests cover the message map, the connection banner and the layout offset.
 
 ## Decisions and larger work still open
@@ -30,6 +31,6 @@
 
 No real database, deployment, financial operation or account setting was changed during development. All database tests use disposable fixtures. UI screenshots use local demo fixtures or explicitly labeled previews.
 
-The bundle is based on main commit c219c38. GitHub publication is blocked by the available write route. These changes are not in main and a normal git pull will not retrieve them until reviewed publication and CI complete.
+The bundle was based on main commit c219c38 and is now in main: pull request #41 merged as e5277ea after both CI checks passed. A normal git pull on main gets all of it. No schema change is included, so no db:push is needed.
 
-Apply the cumulative patch to a clean checkout of that base using git apply --check before git apply, then install existing dependencies and run npm run build, npm test and node --test tests/daily-ux.node.cjs. Do not apply it to a folder with uncommitted edits, reset a database, or run schema commands against a real database as part of patch application. No schema change is included.
+If you apply a saved patch instead, use a clean checkout of that base, run git apply --check before git apply, then install existing dependencies and run npm run build, npm test and node --test tests/daily-ux.node.cjs. Do not apply it to a folder with uncommitted edits, reset a database, or run schema commands against a real database as part of patch application.
