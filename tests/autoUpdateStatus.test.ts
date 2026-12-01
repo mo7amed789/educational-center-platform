@@ -19,8 +19,8 @@ describe('owner-only managed update status',()=>{
   const cookie=await session('CENTER_OWNER');delete process.env.EDU_MANAGED_STATE;
   expect((await app.inject({url:'/api/center/system/update-status',headers:{cookie}})).json()).toEqual({enabled:false,state:'disabled',managed:false});
   directory=await mkdtemp(path.join(tmpdir(),'updater-status-'));process.env.EDU_MANAGED_STATE=path.join(directory,'state.json');
-  await writeFile(process.env.EDU_MANAGED_STATE,JSON.stringify({enabled:false,state:'rolled_back',currentCommit:'a'.repeat(40),failureStage:'schema',privatePath:'do-not-share',message:'raw-command-output'}));
-  const res=await app.inject({url:'/api/center/system/update-status',headers:{cookie}});expect(res.statusCode).toBe(200);expect(res.json()).toMatchObject({state:'rolled_back',managed:true,enabled:false});expect(res.body).not.toMatch(/do-not-share|raw-command-output/);
+  await writeFile(process.env.EDU_MANAGED_STATE,JSON.stringify({enabled:false,state:'rolled_back',currentCommit:'a'.repeat(40),failureStage:'schema',dailyBackupEnabled:true,lastBackupAt:'2026-12-01T00:00:00Z',backupState:'failed',privatePath:'do-not-share',message:'raw-command-output'}));
+  const res=await app.inject({url:'/api/center/system/update-status',headers:{cookie}});expect(res.statusCode).toBe(200);expect(res.json()).toMatchObject({state:'rolled_back',managed:true,enabled:false,dailyBackupEnabled:true,lastBackupAt:'2026-12-01T00:00:00Z',backupState:'failed'});expect(res.body).not.toMatch(/do-not-share|raw-command-output/);
   await writeFile(process.env.EDU_MANAGED_STATE,'invalid');expect((await app.inject({url:'/api/center/system/update-status',headers:{cookie}})).statusCode).toBe(503);
  });
 });
