@@ -2671,6 +2671,14 @@ function activityTime(value) {
   try { return date.toLocaleString('ar-EG', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }); }
   catch (error) { return date.toISOString().slice(0, 16).replace('T', ' '); }
 }
+/* Known metadata keys and values get Arabic words. Anything unknown keeps its
+   own name, so the log never invents a meaning it does not have. */
+var ACTIVITY_META_LABELS = { filename: 'الملف', subscriptions: 'الاشتراكات', summary: 'الملخص', teachers: 'المدرسون', groups: 'المجموعات', students: 'الطلاب', attendance: 'الحضور', month: 'الشهر', count: 'العدد', totalAmount: 'الإجمالي', status: 'الحالة', studentId: 'الطالب', groupId: 'المجموعة', branchId: 'الفرع', groupIds: 'المجموعات', amount: 'المبلغ', method: 'طريقة الدفع', role: 'الدور', examId: 'الامتحان', score: 'الدرجة', maxScore: 'الدرجة العظمى', discount: 'الخصم' };
+var ACTIVITY_META_VALUES = { PRESENT: 'حاضر', ABSENT: 'غائب', LATE: 'متأخر', EXCUSED: 'بعذر', CASH: 'نقدي', CARD: 'بطاقة', TRANSFER: 'تحويل', PAID: 'مدفوع', UNPAID: 'غير مدفوع' };
+function activityMetaValue(value) {
+  var text = String(value);
+  return ACTIVITY_META_VALUES[text] || text;
+}
 function activityDetails(metadata) {
   if (!metadata) return '';
   var parsed = null;
@@ -2679,7 +2687,7 @@ function activityDetails(metadata) {
   return Object.keys(parsed).slice(0, 4).map(function(key) {
     var value = parsed[key];
     if (value === null || value === undefined || value === '' || typeof value === 'object') return '';
-    return key + ': ' + String(value).slice(0, 40);
+    return (ACTIVITY_META_LABELS[key] || key) + ': ' + String(activityMetaValue(value)).slice(0, 40);
   }).filter(function(part) { return part; }).join(' · ');
 }
 var ACTIVITY_ROLES_ALLOWED = ['SUPER_ADMIN', 'CENTER_OWNER', 'CENTER_ADMIN'];
