@@ -3,7 +3,8 @@ import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
 const html = readFileSync('center-admin-v2.html', 'utf8');
-const source = html.slice(html.indexOf('var ACTIVITY = {'), html.indexOf('/* ACTIVITY LOG VIEW END */'));
+const roleLabels = html.slice(html.indexOf('var ROLE_LABELS'), html.indexOf('/* ROLE LABELS END */'));
+const source = roleLabels + html.slice(html.indexOf('var ACTIVITY = {'), html.indexOf('/* ACTIVITY LOG VIEW END */'));
 
 function fixture(permitted = true) {
   const requests: any[] = [];
