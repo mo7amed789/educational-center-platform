@@ -45,9 +45,20 @@ describe('finance permission boundaries on non-finance workflows', () => {
     const parent = await request('parent', `/api/students/${id}`); expect(parent.statusCode).toBe(200); expect(parent.json().financialVisible).toBe(true); expect(parent.json().student.subscriptions[0].amount).toBe(100);
     const scan = await request('owner', '/api/center/attendance/scan', { code: String(id) }); expect(scan.json().financialVisible).toBe(true); expect(scan.json().isPaid).toBe(true); expect(scan.json().subscription.amount).toBe(100);
   });
+  it('keeps payment-history filters inside student/guardian permission scope', async () => {
+    const forbidden=await request('student',`/api/center/payments?studentId=${id}&page=1`);expect(forbidden.statusCode).toBe(403);
+    const own=await request('parent',`/api/center/payments?studentId=${id}&groupId=${id}&page=1`);expect(own.statusCode).toBe(200);expect(own.json().total).toBe(0);
+    const another=await request('parent','/api/center/payments?studentId=1001&page=1');expect(another.statusCode).toBe(200);expect(another.json().total).toBe(0);expect(another.json().payments).toEqual([]);
+    const reception=await request('reception',`/api/center/payments?studentId=${id}&page=1`);expect(reception.statusCode).toBe(403);
+  });
   it('returns only operational summary data to reception', async () => {
     const result = await request('reception', '/api/center/reports/summary'); expect(result.statusCode).toBe(200); expect(result.json().counts.students).toBe(1);
-    expect(result.json().financialVisible).toBe(false); expect(result.json()).not.toHaveProperty('revenue'); expect(result.json()).not.toHaveProperty('subscriptions');
+    expect(result.json().financialVisible).toBe(false); expect(result.json()).not.toHaveProperty('revenue'); expect(result.json()).not.toHaveProperty('subscriptions'); expect(result.json()).not.toHaveProperty('overdue');
+  });
+  it('reports recorded payments separately and counts derived overdue fees', async () => {
+    await prisma.subscription.updateMany({ where: { studentId: id, groupId: id }, data: { status: 'pending', dueOn: '2000-01-01' } });
+    try { const body=(await request('owner','/api/center/reports/summary')).json(); expect(body.overdue).toBe(1); expect(body.collected).toBe(0); }
+    finally { await prisma.subscription.updateMany({ where: { studentId: id, groupId: id }, data: { status: 'paid', dueOn: `${month}-10` } }); }
   });
   it.each(['finance.view', 'finance.view_reports'])('honors an explicit %s denial in the summary', async (permissionKey) => {
     await prisma.userPermission.create({ data: { userId: users.owner, permissionKey, allowed: false } });
