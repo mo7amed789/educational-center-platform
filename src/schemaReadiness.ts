@@ -24,3 +24,26 @@ export async function assertLearningSchemaReady(client: ReportClient): Promise<v
     throw new Error('STARTUP_DATABASE_UNAVAILABLE: Check DATABASE_URL, database access and the database service, then restart. تعذر الاتصال بقاعدة البيانات. راجع الإعدادات والصلاحيات ثم أعد التشغيل.');
   }
 }
+
+type AdjustmentClient = Pick<PrismaClient, 'paymentAdjustment'>;
+
+/**
+ * Refunds and corrections live in their own table. A database that has not been
+ * updated yet must not offer the feature at all: this returns false instead of
+ * throwing, so the screens can hide it and the routes can refuse politely.
+ * Once it is true it stays true until the process restarts.
+ */
+let adjustmentSchemaReady = false;
+export async function paymentAdjustmentReady(client: AdjustmentClient): Promise<boolean> {
+  if (adjustmentSchemaReady) return true;
+  if (typeof client.paymentAdjustment?.findFirst !== 'function') return false;
+  try {
+    await client.paymentAdjustment.findFirst({ where: { id: '__schema_readiness_probe__' } });
+    adjustmentSchemaReady = true;
+    return true;
+  } catch (error) {
+    const code = (error as { code?: unknown })?.code;
+    if (code === 'P2021' || code === 'P2022' || (error as { name?: unknown })?.name === 'PrismaClientValidationError') return false;
+    throw error;
+  }
+}
