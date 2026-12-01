@@ -2651,6 +2651,18 @@ function arabicNumber(value) {
   return Number(value || 0).toLocaleString('ar-EG');
 }
 /* ARABIC FORMATTING END */
+/* ARABIC FOLD */
+function arabicFold(value) {
+  return String(value == null ? '' : value).toLowerCase()
+    .replace(/[\u0640]/g, '')
+    .replace(/[\u064B-\u0652\u0670]/g, '')
+    .replace(/[\u0623\u0625\u0622]/g, '\u0627')
+    .replace(/\u0649/g, '\u064A')
+    .replace(/\u0629/g, '\u0647')
+    .replace(/[\u0660-\u0669]/g, function(d) { return String(d.charCodeAt(0) - 0x0660); })
+    .replace(/[\u06F0-\u06F9]/g, function(d) { return String(d.charCodeAt(0) - 0x06F0); });
+}
+/* ARABIC FOLD END */
 /* ROLE LABELS */
 var ROLE_LABELS = { SUPER_ADMIN: 'مدير النظام', CENTER_OWNER: 'مالك المركز', CENTER_ADMIN: 'مدير المركز', BRANCH_ADMIN: 'مدير فرع', RECEPTIONIST: 'استقبال', ACCOUNTANT: 'محاسب', TEACHER: 'مدرس', STUDENT: 'طالب', GUARDIAN: 'ولي أمر' };
 function roleLabel(role) { return ROLE_LABELS[role] || role; }
@@ -2715,7 +2727,7 @@ function activityTime(value) {
   var date = new Date(value);
   if (isNaN(date.getTime())) return '';
   try { return date.toLocaleString('ar-EG', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }); }
-  catch (error) { return date.toISOString().slice(0, 16).replace('T', ' '); }
+  catch (error) { var pad = function(n) { return String(n).padStart(2, '0'); }; return pad(date.getDate()) + '-' + pad(date.getMonth() + 1) + '-' + date.getFullYear() + ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes()); }
 }
 /* Known metadata keys and values get Arabic words. Anything unknown keeps its
    own name, so the log never invents a meaning it does not have. */
@@ -4927,10 +4939,10 @@ document.addEventListener('keydown', function(event) {
 function handleCommandSearch(value) {
   var dialog = document.getElementById('commandPalette');
   if (!dialog.open) return;
-  var query = value.trim(), q = query.toLowerCase(), epoch = STATE.sessionEpoch;
+  var query = value.trim(), q = arabicFold(query), epoch = STATE.sessionEpoch;
   var sequence = ++COMMAND_SEARCH.sequence;
   clearTimeout(COMMAND_SEARCH.timer);
-  var pages = navigationTabsForRole(STATE.currentRole).filter(function(tab) { return !q || tab.title.toLowerCase().includes(q); }).map(function(tab) {
+  var pages = navigationTabsForRole(STATE.currentRole).filter(function(tab) { return !q || arabicFold(tab.title).includes(q); }).map(function(tab) {
     return { key: tab.id, title: tab.title, badge: 'صفحة', action: function() { switchView(tab.id); document.getElementById('appMain').focus(); } };
   });
   var actions = [];
