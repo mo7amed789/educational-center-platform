@@ -4059,7 +4059,7 @@ function renderExamsView(c) {
   c.innerHTML+=renderGradeCorrectionPanel(state);
 }
 function correctionError(error) {
-  return { RESULT_NOT_FOUND:'النتيجة غير متاحة ضمن نطاقك.', GRADE_CHANGED:'تغيرت الدرجة منذ فتحها. أعد تحميل سجل الدرجة قبل التصحيح.', NO_GRADE_CHANGE:'أدخل درجة مختلفة عن الدرجة الحالية.', PUBLISHED_CORRECTION_FORBIDDEN:'تصحيح نتيجة منشورة يحتاج صلاحية إدخال الدرجات وصلاحية نشر النتائج معا.', PUBLISHED_CORRECTION_CONFIRMATION_REQUIRED:'أكد نشر التصحيح قبل الحفظ.', INVALID_GRADE_SNAPSHOT:'بيانات الدرجة تحتاج مراجعة من الإدارة ق��ل تعديلها.' }[error.message] || examError(error);
+  return { RESULT_NOT_FOUND:'النتيجة غير متاحة ضمن نطاقك.', GRADE_CHANGED:'تغيرت الدرجة منذ فتحها. أعد تحميل سجل الدرجة قبل التصحيح.', NO_GRADE_CHANGE:'أدخل درجة مختلفة عن الدرجة الحالية.', PUBLISHED_CORRECTION_FORBIDDEN:'تصحيح نتيجة منشورة يحتاج صلاحية إدخال الدرجات وصلاحية نشر النتائج معا.', PUBLISHED_CORRECTION_CONFIRMATION_REQUIRED:'أكد نشر التصحيح قبل الحفظ.', INVALID_GRADE_SNAPSHOT:'بيانات الدرجة تحتاج مراجعة من الإدارة قبل تعديلها.' }[error.message] || examError(error);
 }
 function loadGradeHistory(studentId) {
   var state=EXAM_PAGE,userId=STATE.currentUser&&STATE.currentUser.id;if(!state.detail)return;var id=state.detail.exam.id,sequence=state.correctionSequence=(state.correctionSequence||0)+1;
