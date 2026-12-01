@@ -2639,7 +2639,7 @@ function renderActiveView() {
 }
 
 /* ACTIVITY LOG VIEW */
-var ACTIVITY = { from: '', to: '', action: '', page: 1, pageSize: 50, items: [], total: 0, loaded: false, loading: false, error: '', sequence: 0 };
+var ACTIVITY = { from: '', to: '', action: '', entity: '', entityId: '', entityLabel: '', page: 1, pageSize: 50, items: [], total: 0, loaded: false, loading: false, error: '', sequence: 0 };
 var ACTIVITY_ROLES = { SUPER_ADMIN: 'مدير النظام', CENTER_OWNER: 'مالك المركز', CENTER_ADMIN: 'مدير المركز', BRANCH_ADMIN: 'مدير فرع', RECEPTIONIST: 'استقبال', ACCOUNTANT: 'محاسب', TEACHER: 'مدرس', STUDENT: 'طالب', GUARDIAN: 'ولي أمر' };
 var ACTIVITY_ACTION_GROUPS = [
   ['', 'كل الإجراءات'], ['auth.', 'الدخول والحساب'], ['students.', 'الطلاب'], ['teachers.', 'المدرسون'],
@@ -2730,6 +2730,8 @@ function activityRecentHtml() {
 function activityQuery() {
   var params = ['page=' + ACTIVITY.page, 'pageSize=' + ACTIVITY.pageSize];
   if (ACTIVITY.action) params.push('action=' + encodeURIComponent(ACTIVITY.action));
+  if (ACTIVITY.entity) params.push('entity=' + encodeURIComponent(ACTIVITY.entity));
+  if (ACTIVITY.entityId) params.push('entityId=' + encodeURIComponent(ACTIVITY.entityId));
   if (ACTIVITY.from) params.push('from=' + encodeURIComponent(ACTIVITY.from));
   if (ACTIVITY.to) params.push('to=' + encodeURIComponent(ACTIVITY.to));
   return '/api/center/audit-logs?' + params.join('&');
@@ -2765,10 +2767,17 @@ function activityPresetRange(key, today) {
   if (key === 'month') { var month = new Date(end.getTime()); month.setDate(month.getDate() - 29); return { from: activityDayString(month), to: base }; }
   return { from: '', to: '' };
 }
+function activityFor(entity, entityId, label) {
+  ACTIVITY.from = ''; ACTIVITY.to = ''; ACTIVITY.action = '';
+  ACTIVITY.entity = entity || ''; ACTIVITY.entityId = String(entityId == null ? '' : entityId); ACTIVITY.entityLabel = label || '';
+  ACTIVITY.page = 1; ACTIVITY.loaded = false; ACTIVITY.error = ''; ACTIVITY.sequence++;
+  switchView('activity');
+  loadActivity();
+}
 function activityPreset(key) {
   var range = activityPresetRange(key);
   ACTIVITY.from = range.from; ACTIVITY.to = range.to;
-  if (key === 'clear') ACTIVITY.action = ''; ACTIVITY.page = 1; ACTIVITY.loaded = false; ACTIVITY.error = ''; ACTIVITY.sequence++;
+  if (key === 'clear') { ACTIVITY.action = ''; ACTIVITY.entity = ''; ACTIVITY.entityId = ''; ACTIVITY.entityLabel = ''; } ACTIVITY.page = 1; ACTIVITY.loaded = false; ACTIVITY.error = ''; ACTIVITY.sequence++;
   loadActivity();
 }
 function activityFilter(key, value) {
@@ -2780,7 +2789,7 @@ function renderActivityView(c) {
   if (!ACTIVITY.loaded && !ACTIVITY.loading && !ACTIVITY.error) loadActivity();
   var rows = ACTIVITY.loading || ACTIVITY.error ? [] : ACTIVITY.items;
   var lastPage = Math.max(1, Math.ceil(ACTIVITY.total / ACTIVITY.pageSize));
-  var filtered = !!(ACTIVITY.from || ACTIVITY.to || ACTIVITY.action);
+  var filtered = !!(ACTIVITY.from || ACTIVITY.to || ACTIVITY.action || ACTIVITY.entityId);
   var summary = ACTIVITY.error
     ? safeText(ACTIVITY.error) + ' <button type="button" class="btn btn-secondary btn-sm" onclick="loadActivity()">إعادة المحاولة</button>'
     : ACTIVITY.loading ? 'جار التحميل...'
@@ -2809,6 +2818,7 @@ function renderActivityView(c) {
           ${filtered ? '<button type="button" class="btn btn-secondary btn-sm" onclick="activityPreset(\'clear\')">مسح الفلتر</button>' : ''}
         </div></div>
       </div>
+      ${ACTIVITY.entityId ? `<p id="activityRecordChip" style="margin:8px 0 0">عرض التغييرات على: <strong>${safeText(ACTIVITY.entityLabel || ACTIVITY.entity + ' #' + ACTIVITY.entityId)}</strong> <button type="button" class="btn btn-secondary btn-sm" onclick="activityPreset('clear')">عرض كل النشاط</button></p>` : ''}
       <p id="activitySummary" role="status" style="margin:8px 0 0">${summary}</p>
     </div>
 
@@ -3649,7 +3659,7 @@ function renderSubscriptionsView(c) {
               <th>الشهر</th>
               <th>المبلغ</th>
               <th>الاستحقاق</th>
-              <th>الحالة</th>
+              <th>��لحالة</th>
               <th>إجراء</th>
             </tr>
           </thead>
@@ -4502,6 +4512,9 @@ function openStudentDrawer(studentId, selectedStudent) {
           مراسلة ولي الأمر على الواتساب
         </a>
       </div>
+    ` : ''}
+    ${typeof activityAllowed === 'function' && activityAllowed() ? `
+      <button type="button" class="btn btn-secondary btn-block" style="margin-top:10px" onclick="document.getElementById('studentDetailModal').close();activityFor('Student', ${Number(s.id)}, ${JSON.stringify(safeText(s.name))})">سجل التغييرات على هذا الطالب</button>
     ` : ''}
   `;
 
