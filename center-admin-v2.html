@@ -1457,6 +1457,15 @@ dialog.command-palette::backdrop { background: rgba(0, 0, 0, 0.6); }
   .directory-table table.data-table td { min-width: 0; padding: 2px 0; border: 0; white-space: normal; overflow-wrap: anywhere; }
   .directory-table td[colspan], .directory-table td:nth-child(5), .directory-table td:last-child { grid-column: 1 / -1; }
   .directory-table td:nth-child(3)::before, .directory-table td:nth-child(4)::before { content: attr(data-label); display: block; color: var(--tx-muted); }
+  /* The per-group attendance table has to keep its rate visible on a phone, so each
+     row becomes a card with its own labels instead of a sideways-scrolling table. */
+  #reportsBreakdown .table-wrapper { overflow: visible; }
+  #reportsBreakdown table, #reportsBreakdown tbody { display: block; min-width: 0; }
+  #reportsBreakdown thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #reportsBreakdown tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 12px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+  #reportsBreakdown table.data-table td { min-width: 0; padding: 0; border: 0; white-space: normal; overflow-wrap: anywhere; }
+  #reportsBreakdown td:first-child, #reportsBreakdown td:last-child { grid-column: 1 / -1; }
+  #reportsBreakdown td:not(:first-child)::before { content: attr(data-label); display: block; color: var(--tx-muted); font-size: 10px; }
 }
 
 .command-result-item .badge {
@@ -2374,7 +2383,7 @@ function clearCenterData() {
   if (typeof newKioskProfile === 'function') KIOSK_PROFILE = newKioskProfile();
   STATE.teachers = []; STATE.groups = []; STATE.courses = []; STATE.classrooms = [];
   STATE.students = []; STATE.sessions = []; STATE.subscriptions = []; STATE.attendance = {};
-  STATE.reports = null; STATE.sessionsAvailable = false; STATE.centerLoading = false;
+  STATE.reports = null; STATE.reportsMonth = null; STATE.reportsBreakdown = null; STATE.sessionsAvailable = false; STATE.centerLoading = false;
   STATE.studentsDirectory = null;
   closeCommandPalette();
 }
@@ -2584,7 +2593,7 @@ function loadAllCenterData() {
     STATE.students = res.items || [];
   });
 
-  var p3 = api('/api/center/reports/summary').then(function(res) {
+  var p3 = api('/api/center/reports/summary' + reportsMonthQuery()).then(function(res) {
     if (epoch !== STATE.sessionEpoch) return;
     STATE.reports = res;
   }).catch(function() {
@@ -3878,6 +3887,12 @@ function showElectronicReceipt(receiptNo, studentId, groupId, month, amount, met
 }
 
 /* 9. FINANCIAL & OPERATIONAL REPORTS */
+/* The reports screen reads one month at a time. The month input asks the server
+   for that month; nothing is recalculated in the browser. */
+function reportsMonthQuery() {
+  return STATE.reportsMonth ? '?month=' + encodeURIComponent(STATE.reportsMonth) : '';
+}
+
 function renderReportsView(c) {
   var rep = STATE.reports;
   if (!rep) { c.innerHTML = '<div class="panel">التقرير غير متاح حاليا. أعد تحميل البيانات وتحقق من صلاحيات الحساب.</div>'; return; }
@@ -3886,12 +3901,134 @@ function renderReportsView(c) {
   Object.keys(rep.attendance || {}).forEach(function(key) { statuses[key.toUpperCase()] = (statuses[key.toUpperCase()] || 0) + rep.attendance[key]; });
   var present = (statuses.PRESENT || 0) + (statuses.P || 0), late = (statuses.LATE || 0) + (statuses.L || 0), absent = (statuses.ABSENT || 0) + (statuses.A || 0);
   var rate = present + late + absent ? Math.round(100 * (present + late) / (present + late + absent)) + '%' : 'لا توجد سجلات كافية';
+  var month = STATE.reportsMonth || rep.month || '';
   c.innerHTML = `
     <div class="view-header"><div class="view-title-group"><h1>التقارير المالية والتشغيلية</h1><p>الشهر: ${safeText(rep.month)}. أرقام من السجلات الحالية، دون افتراض غياب غير مسجل.</p></div></div>
+    <form class="view-actions" role="search" aria-label="اختيار شهر التقرير" onsubmit="applyReportsMonth(event)">
+      <div class="field"><label for="reportsMonthInput">شهر التقرير</label><input id="reportsMonthInput" type="month" value="${safeText(month)}"></div>
+      <button class="btn btn-secondary" type="submit" id="reportsMonthApply">عرض الشهر</button>
+      <button class="btn btn-secondary" type="button" onclick="resetReportsMonth()">الشهر الحالي</button>
+    </form>
+    ${STATE.reportsError ? `<div class="panel" role="alert"><p id="reportsMonthError" tabindex="-1">${safeText(STATE.reportsError)}</p><button class="btn btn-secondary btn-sm" type="button" onclick="loadReportsForMonth()">إعادة المحاولة</button></div>` : ''}
     <div class="kpi-grid">
       <div class="kpi-card"><div class="kpi-header"><span class="kpi-title">قيمة الاشتراكات (مسدد / جزئي)</span></div><div class="kpi-value">${financial ? rep.revenue.amount.toLocaleString() + ' ج.م' : 'غير متاحة'}</div><div class="kpi-footer">مؤشر اشتراكات، وليس كشف تحصيل نقدي معتمدا</div></div>
       <div class="kpi-card"><div class="kpi-header"><span class="kpi-title">خصومات الاشتراكات المسجلة</span></div><div class="kpi-value">${financial ? rep.revenue.discount.toLocaleString() + ' ج.م' : 'غير متاحة'}</div><div class="kpi-footer">نموذج التحصيل والخصومات قيد المراجعة</div></div>
       <div class="kpi-card"><div class="kpi-header"><span class="kpi-title">معدل الحضور المسجل للشهر</span></div><div class="kpi-value" style="font-size:24px">${safeText(rate)}</div><div class="kpi-footer">الحاضر والمتأخر من الحاضر والمتأخر والغائب المسجل</div></div>
+    </div>
+    <section id="reportsBreakdown" aria-label="الحضور حسب المجموعة" style="margin-top:18px"></section>`;
+  drawReportsBreakdown();
+  if (!STATE.reportsBreakdown) void loadReportsBreakdown();
+}
+
+function applyReportsMonth(event) {
+  if (event) event.preventDefault();
+  var input = document.getElementById('reportsMonthInput');
+  var value = ((input && input.value) || '').trim();
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) {
+    snack('اختر شهراً صحيحاً أولاً.', 'error');
+    if (input) input.focus();
+    return;
+  }
+  STATE.reportsMonth = value;
+  STATE.reportsBreakdown = null;
+  void loadReportsForMonth();
+}
+
+function resetReportsMonth() {
+  STATE.reportsMonth = null;
+  STATE.reportsBreakdown = null;
+  void loadReportsForMonth();
+}
+
+/* Reloads the summary and the per-group breakdown for the chosen month together,
+   so the screen never shows one month's totals beside another month's rows. */
+function loadReportsForMonth() {
+  if (!STATE.currentUser || !canNavigate('reports')) return Promise.resolve();
+  var epoch = STATE.sessionEpoch;
+  STATE.reportsBusy = true;
+  STATE.reportsError = '';
+  STATE.reportsBreakdown = { loading: true, rows: [], error: '', month: '' };
+  drawReportsBreakdown();
+  var apply = document.getElementById('reportsMonthApply');
+  if (apply) { apply.disabled = true; apply.textContent = 'جارٍ التحميل…'; }
+  return Promise.all([
+    api('/api/center/reports/summary' + reportsMonthQuery()).then(function(res) { if (epoch === STATE.sessionEpoch) STATE.reports = res; }),
+    loadReportsBreakdownRequest(epoch),
+  ]).catch(function(error) {
+    if (epoch !== STATE.sessionEpoch) return;
+    STATE.reportsError = error && error.status === 403 ? 'لا يملك حسابك صلاحية عرض تقرير هذا الشهر.' : 'تعذر تحميل تقرير الشهر. أعد المحاولة.';
+  }).finally(function() {
+    if (epoch !== STATE.sessionEpoch) return;
+    STATE.reportsBusy = false;
+    if (STATE.activeView === 'reports') renderReportsView(document.getElementById('appMain'));
+  });
+}
+
+function loadReportsBreakdown() {
+  if (!STATE.currentUser || !canNavigate('reports')) return Promise.resolve();
+  var epoch = STATE.sessionEpoch;
+  STATE.reportsBreakdown = { loading: true, rows: [], error: '', month: '' };
+  drawReportsBreakdown();
+  return loadReportsBreakdownRequest(epoch).finally(function() {
+    if (epoch === STATE.sessionEpoch) drawReportsBreakdown();
+  });
+}
+
+function loadReportsBreakdownRequest(epoch) {
+  return api('/api/center/reports/attendance-by-group' + reportsMonthQuery()).then(function(res) {
+    if (epoch !== STATE.sessionEpoch) return;
+    STATE.reportsBreakdown = { loading: false, rows: res.rows || [], error: '', month: res.month || '' };
+  }).catch(function(error) {
+    if (epoch !== STATE.sessionEpoch) return;
+    STATE.reportsBreakdown = {
+      loading: false, rows: [], month: '',
+      error: error && error.status === 403 ? 'لا يملك حسابك صلاحية عرض حضور المجموعات.' : 'تعذر تحميل حضور المجموعات. أعد المحاولة.',
+    };
+  });
+}
+
+function reportRateBadge(rate) {
+  if (rate === null || rate === undefined) return '<span class="badge badge-neutral">لا توجد سجلات</span>';
+  var tone = rate >= 80 ? 'badge-success' : rate >= 50 ? 'badge-warning' : 'badge-danger';
+  return `<span class="badge ${tone}">${Number(rate).toLocaleString('ar-EG')}٪</span>`;
+}
+
+/* Worst attendance first, so the group that needs a call is the first row.
+   A group with no recorded attendance says so instead of showing 0%. */
+function drawReportsBreakdown() {
+  var c = document.getElementById('reportsBreakdown');
+  if (!c || STATE.activeView !== 'reports') return;
+  var state = STATE.reportsBreakdown;
+  if (!state || state.loading) { c.innerHTML = '<p class="panel" role="status">جارٍ تحميل حضور المجموعات…</p>'; return; }
+  if (state.error) {
+    c.innerHTML = `<div class="panel"><p role="alert">${safeText(state.error)}</p><button type="button" class="btn btn-secondary btn-sm" onclick="loadReportsBreakdown()">إعادة المحاولة</button></div>`;
+    return;
+  }
+  if (!state.rows.length) { c.innerHTML = '<p class="panel" role="status">لا توجد مجموعات ضمن نطاق حسابك.</p>'; return; }
+  var n = function(value) { return Number(value || 0).toLocaleString('ar-EG'); };
+  var withRecords = state.rows.filter(function(row) { return row.recorded > 0; });
+  var worst = withRecords.length ? withRecords[0] : null;
+  c.innerHTML = `<div class="panel" style="padding:0;overflow:hidden">
+      <div style="padding:18px 18px 0">
+        <h2 class="panel-title" style="margin:0 0 6px">الحضور حسب المجموعة — ${safeText(state.month)}</h2>
+        <p class="monthly-note">من سجلات الحضور المسجلة لهذا الشهر فقط. النسبة = الحاضر والمتأخر من الحاضر والمتأخر والغائب؛ بعذر لا تدخل في النسبة.</p>
+        ${worst ? `<p class="monthly-note">الأقل حضوراً: <strong>${safeText(worst.grade)}</strong>${worst.time ? ' · ' + safeText(worst.time) : ''} — ${n(worst.rate)}٪</p>` : '<p class="monthly-note">لم يُسجل حضور لأي مجموعة في هذا الشهر بعد.</p>'}
+      </div>
+      <div class="table-wrapper" style="border:none"><table class="data-table">
+        <thead><tr><th scope="col">المجموعة</th><th scope="col">المعلم</th><th scope="col">المسجلون</th><th scope="col">حاضر</th><th scope="col">متأخر</th><th scope="col">غائب</th><th scope="col">بعذر</th><th scope="col">نسبة الحضور</th></tr></thead>
+        <tbody>${state.rows.map(function(row) {
+          return `<tr>
+            <td data-label="المجموعة"><strong>${safeText(row.grade)}</strong>${row.time ? ' <span class="badge badge-neutral">' + safeText(row.time) + '</span>' : ''}</td>
+            <td data-label="المعلم">${safeText(row.teacher || 'غير محدد')}</td>
+            <td data-label="المسجلون">${n(row.enrolled)}</td>
+            <td data-label="حاضر">${n(row.present)}</td>
+            <td data-label="متأخر">${n(row.late)}</td>
+            <td data-label="غائب">${n(row.absent)}</td>
+            <td data-label="بعذر">${n(row.excused)}</td>
+            <td data-label="نسبة الحضور">${reportRateBadge(row.rate)}</td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table></div>
     </div>`;
 }
 
