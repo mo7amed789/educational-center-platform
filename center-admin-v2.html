@@ -2767,6 +2767,15 @@ function activityPresetRange(key, today) {
   if (key === 'month') { var month = new Date(end.getTime()); month.setDate(month.getDate() - 29); return { from: activityDayString(month), to: base }; }
   return { from: '', to: '' };
 }
+/* Builds a single-quoted JS string literal that is safe inside a double-quoted
+   HTML attribute. A raw JSON.stringify value puts " inside the attribute and
+   ends it early, which leaves a broken onclick that does nothing. */
+function jsArg(value) {
+  var s = String(value === null || value === undefined ? '' : value);
+  s = s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  s = s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  return "'" + s + "'";
+}
 function activityFor(entity, entityId, label) {
   ACTIVITY.from = ''; ACTIVITY.to = ''; ACTIVITY.action = '';
   ACTIVITY.entity = entity || ''; ACTIVITY.entityId = String(entityId == null ? '' : entityId); ACTIVITY.entityLabel = label || '';
@@ -4514,7 +4523,7 @@ function openStudentDrawer(studentId, selectedStudent) {
       </div>
     ` : ''}
     ${typeof activityAllowed === 'function' && activityAllowed() ? `
-      <button type="button" class="btn btn-secondary btn-block" style="margin-top:10px" onclick="document.getElementById('studentDetailModal').close();activityFor('Student', ${Number(s.id)}, ${JSON.stringify(safeText(s.name))})">سجل التغييرات على هذا الطالب</button>
+      <button type="button" class="btn btn-secondary btn-block" style="margin-top:10px" onclick="document.getElementById('studentDetailModal').close();activityFor('Student', ${Number(s.id)}, ${jsArg(safeText(s.name))})">سجل التغييرات على هذا الطالب</button>
     ` : ''}
   `;
 
