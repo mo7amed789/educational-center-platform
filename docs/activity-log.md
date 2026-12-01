@@ -15,7 +15,9 @@ any data.
 ## What it shows
 
 - Newest first: time, actor name and role, a plain Arabic label for the action,
-  the record type and id, and a short summary of the stored metadata.
+  the record type and id, and a short summary of the stored metadata. Known
+  metadata keys and values are shown in Arabic (`المبلغ: 300 · طريقة الدفع: نقدي`);
+  an unknown key keeps its own name so nothing is guessed.
 - Action labels cover the actions the server currently writes (`auth.*`,
   `students.*`, `teachers.*`, `groups.*`, `classrooms.create`, `sessions.update`,
   `attendance.*`, `subscription.record`, `finance.*`, `exams.*`, `grades.record`,
