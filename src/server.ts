@@ -34,6 +34,12 @@ function assertProductionConfig(): void {
   if (!process.env.DATABASE_URL || process.env.DATABASE_URL.startsWith('file:')) throw new Error('DATABASE_URL must point to PostgreSQL in production');
 }
 
+const financeMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+const financeDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
+  const date = new Date(value + 'T00:00:00Z');
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+});
+
 export function buildApp() {
   const app = Fastify({ logger: process.env.NODE_ENV === 'test' ? false : { serializers: { req(request) { return { method: request.method, url: request.url?.split('?')[0], remoteAddress: request.ip }; } } }, bodyLimit: 1024 * 1024 });
   app.register(cookie);
@@ -324,7 +330,7 @@ export function buildApp() {
   app.get('/api/center/reports/summary', async (request, reply) => {
     const user = await requireUser(request, reply); if (!user) return;
     if (!user.centerId || !(await authorize(user.id, 'reports.view', { centerId: user.centerId }))) return reply.code(403).send({ error: 'FORBIDDEN' });
-    const query = z.object({ month: z.string().regex(/^\d{4}-\d{2}$/).optional() }).parse(request.query);
+    const query = z.object({ month: financeMonth.optional() }).parse(request.query);
     const month = query.month || centerMonth();
     const financialVisible = await authorize(user.id, 'finance.view', { centerId: user.centerId }) && await authorize(user.id, 'finance.view_reports', { centerId: user.centerId });
     const countRows = (rows: Array<{ status: string; _count?: { _all?: number } }>) => Object.fromEntries(rows.map(item => [item.status, item._count?._all || 0]));
@@ -342,7 +348,8 @@ export function buildApp() {
       const recorded = new Set((await tx.payment.findMany({ where: { student: { centerId: user.centerId! }, group: assignedGroupScope(user), month }, select: { studentId: true, groupId: true } })).map((row) => `${row.studentId}|${row.groupId}`));
       const unrecordedPaid = paidFees.filter((row) => !recorded.has(`${row.studentId}|${row.groupId}`)).length;
       const collected = await tx.payment.aggregate({ where: { student: { centerId: user.centerId! }, group: assignedGroupScope(user), month }, _sum: { amount: true } });
-      return { ...operational, collected: collected._sum.amount || 0, unrecordedPaid, subscriptions: countRows(subscriptions), financialBasis: 'subscription_status_totals', revenue: { amount: revenue._sum.amount || 0, discount: revenue._sum.discount || 0 } };
+      const overdue = await tx.subscription.count({ where: { student: { centerId: user.centerId! }, group: assignedGroupScope(user), month, OR: [{ status: 'overdue' }, { status: { in: ['pending', 'partial'] }, dueOn: { lt: centerDate() } }] } });
+      return { ...operational, overdue, collected: collected._sum.amount || 0, unrecordedPaid, subscriptions: countRows(subscriptions), financialBasis: 'subscription_status_totals', revenue: { amount: revenue._sum.amount || 0, discount: revenue._sum.discount || 0 } };
     });
   });
 
@@ -350,7 +357,7 @@ export function buildApp() {
   app.post('/api/center/finance/backfill-payments', async (request, reply) => {
     const user = await requireUser(request, reply); if (!user) return;
     if (!user.centerId || !['SUPER_ADMIN', 'CENTER_OWNER', 'CENTER_ADMIN'].includes(user.role) || !(await authorize(user.id, 'finance.record_payment', { centerId: user.centerId }))) return reply.code(403).send({ error: 'FORBIDDEN' });
-    const input = z.object({ month: z.string().regex(/^\d{4}-\d{2}$/), confirm: z.boolean().default(false), expectedCount: z.coerce.number().int().nonnegative().optional() }).parse(request.body);
+    const input = z.object({ month: financeMonth, confirm: z.boolean().default(false), expectedCount: z.coerce.number().int().nonnegative().optional() }).parse(request.body);
     return prisma.$transaction(async (tx) => {
       const where = { student: { centerId: user.centerId! }, group: assignedGroupScope(user), month: input.month };
       const fees = await tx.subscription.findMany({ where: { ...where, status: 'paid' }, select: { studentId: true, groupId: true, month: true, amount: true, discount: true } });
@@ -450,19 +457,31 @@ export function buildApp() {
   app.get('/api/center/subscriptions', async (request, reply) => {
     const user = await requireUser(request, reply); if (!user) return;
     if (!user.centerId || !(await authorize(user.id, 'finance.view', { centerId: user.centerId })) || user.role === 'TEACHER') return reply.code(403).send({ error: 'FORBIDDEN' });
-    const query = z.object({ month: z.string().regex(/^\d{4}-\d{2}$/).optional(), status: z.enum(['paid', 'partial', 'pending', 'overdue']).optional() }).parse(request.query);
+    const query = z.object({
+      month: financeMonth.optional(), status: z.enum(['paid', 'partial', 'pending', 'overdue']).optional(),
+      q: z.string().trim().max(100).optional(), groupId: z.coerce.number().int().positive().optional(),
+      page: z.coerce.number().int().min(1).max(100000).optional(), pageSize: z.coerce.number().int().min(1).max(200).default(50),
+    }).parse(request.query);
     let studentScope: Record<string, unknown> | undefined;
     if (user.role === 'STUDENT') studentScope = { userId: user.id };
     if (user.role === 'GUARDIAN') studentScope = { guardianLinks: { some: { guardian: { userId: user.id } } } };
-    const items = await prisma.subscription.findMany({ where: { group: branchScope(user), student: { centerId: user.centerId, ...(studentScope || {}) }, ...(query.month ? { month: query.month } : {}), ...(query.status ? { status: query.status } : {}) }, include: { student: true, group: true }, orderBy: [{ month: 'desc' }, { status: 'asc' }], take: 1000 });
     const today = centerDate();
-    return { items: items.map((item) => ({ ...item, effectiveStatus: effectiveSubscriptionStatus(item.status, item.dueOn, today) })) };
+    const overdueWhere = { OR: [{ status: 'overdue' }, { status: { in: ['pending', 'partial'] }, dueOn: { lt: today } }] };
+    const where = { group: { ...branchScope(user), ...(query.groupId ? { id: query.groupId } : {}) }, student: { centerId: user.centerId, ...(studentScope || {}), ...(query.q ? { name: { contains: query.q } } : {}) }, ...(query.month ? { month: query.month } : {}), ...(query.status === 'overdue' ? overdueWhere : query.status ? { status: query.status } : {}) };
+    const paged = query.page !== undefined;
+    const orderBy = [{ month: 'desc' as const }, { student: { name: 'asc' as const } }, { id: 'asc' as const }];
+    if (!paged) {
+      const items = await prisma.subscription.findMany({ where, include: { student: true, group: true }, orderBy, take: 1000 });
+      return { items: items.map((item) => ({ ...item, effectiveStatus: effectiveSubscriptionStatus(item.status, item.dueOn, today) })) };
+    }
+    const [total, rows] = await Promise.all([prisma.subscription.count({ where }), prisma.subscription.findMany({ where, include: { student: true, group: true }, orderBy, skip: ((query.page || 1) - 1) * query.pageSize, take: query.pageSize })]);
+    return { items: rows.map((item) => ({ ...item, effectiveStatus: effectiveSubscriptionStatus(item.status, item.dueOn, today) })), total, page: query.page || 1, pageSize: query.pageSize };
   });
 
   app.post('/api/center/subscriptions', async (request, reply) => {
     const user = await requireUser(request, reply); if (!user) return;
     if (!user.centerId || !(await authorize(user.id, 'finance.manage_fees', { centerId: user.centerId }))) return reply.code(403).send({ error: 'FORBIDDEN' });
-    const input = z.object({ studentId: z.coerce.number().int().positive(), groupId: z.coerce.number().int().positive(), month: z.string().regex(/^\d{4}-\d{2}$/), amount: z.coerce.number().int().nonnegative(), discount: z.coerce.number().int().nonnegative().default(0), dueOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), status: z.enum(['paid', 'partial', 'pending', 'overdue']) }).parse(request.body);
+    const input = z.object({ studentId: z.coerce.number().int().positive(), groupId: z.coerce.number().int().positive(), month: financeMonth, amount: z.coerce.number().int().nonnegative(), discount: z.coerce.number().int().nonnegative().default(0), dueOn: financeDate, status: z.enum(['paid', 'partial', 'pending', 'overdue']) }).refine(value => value.discount <= value.amount).parse(request.body);
     const subscription = await prisma.$transaction(async (tx) => {
       const enrollment = await tx.enrollment.findFirst({ where: { studentId: input.studentId, groupId: input.groupId, student: { centerId: user.centerId! }, group: assignedGroupScope(user) } });
       if (!enrollment) return null;
@@ -772,7 +791,7 @@ export function buildApp() {
     const input = z.object({
       studentId: z.coerce.number().int().positive(),
       groupId: z.coerce.number().int().positive(),
-      month: z.string().regex(/^\d{4}-\d{2}$/),
+      month: financeMonth,
       amount: z.coerce.number().int().positive(),
       method: z.enum(['CASH', 'CARD', 'INSTAPAY', 'VODAFONE_CASH']).default('CASH'),
       reference: z.string().trim().max(100).optional(),
@@ -802,10 +821,12 @@ export function buildApp() {
       });
 
       await tx.auditLog.create({
-        data: { centerId: user.centerId, userId: user.id, action: 'finance.payment', entity: 'Payment', entityId: payment.id, metadata: JSON.stringify({ amount: input.amount, method: input.method, studentId: input.studentId, groupId: input.groupId }) },
+        data: { centerId: user.centerId, userId: user.id, action: 'finance.payment', entity: 'Payment', entityId: payment.id, metadata: JSON.stringify({ amount: input.amount, method: input.method, month: input.month, note: input.note || null, receiptNumber: ref, studentId: input.studentId, groupId: input.groupId }) },
       });
 
-      return { payment, subscription, receiptNumber: ref, totalPaid: outcome.totalPaid, remaining: outcome.remaining };
+      const identity = await tx.student.findUniqueOrThrow({ where: { id: input.studentId }, select: { name: true } });
+      const receiptGroup = await tx.group.findUniqueOrThrow({ where: { id: input.groupId }, select: { grade: true } });
+      return { payment, subscription, receiptNumber: ref, totalPaid: outcome.totalPaid, remaining: outcome.remaining, receipt: { centerName: user.center?.name || 'السنتر التعليمي', studentName: identity.name, groupName: receiptGroup.grade, amount: input.amount, month: input.month, method: input.method, issuedAt: new Date().toISOString() } };
     });
     if (!result) return reply.code(422).send({ error: 'INVALID_ENROLLMENT' });
     return result;
@@ -814,17 +835,19 @@ export function buildApp() {
   app.get('/api/center/payments', async (request, reply) => {
     const user = await requireUser(request, reply); if (!user) return;
     if (!user.centerId || !(await authorize(user.id, 'finance.view', { centerId: user.centerId }))) return reply.code(403).send({ error: 'FORBIDDEN' });
-    const query = z.object({ month: z.string().regex(/^\d{4}-\d{2}$/).optional(), limit: z.coerce.number().int().min(1).max(500).default(100) }).parse(request.query);
+    const query = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(), limit: z.coerce.number().int().min(1).max(500).default(100), studentId: z.coerce.number().int().positive().optional(), groupId: z.coerce.number().int().positive().optional(), page: z.coerce.number().int().min(1).max(100000).optional(), pageSize: z.coerce.number().int().min(1).max(100).default(25) }).parse(request.query);
     const studentScope = { centerId: user.centerId,
       ...(user.role === 'STUDENT' ? { userId: user.id } : {}),
       ...(user.role === 'GUARDIAN' ? { guardianLinks: { some: { guardian: { userId: user.id, centerId: user.centerId } } } } : {}),
     };
+    const where = { student: studentScope, group: assignedGroupScope(user), ...(query.month ? { month: query.month } : {}), ...(query.studentId ? { studentId: query.studentId } : {}), ...(query.groupId ? { groupId: query.groupId } : {}) };
     const payments = await prisma.payment.findMany({
-      where: { student: studentScope, group: assignedGroupScope(user), ...(query.month ? { month: query.month } : {}) },
+      where,
       include: { student: { select: { id: true, name: true } }, group: { select: { id: true, grade: true, price: true } } },
-      orderBy: { createdAt: 'desc' },
-      take: query.limit,
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      ...(query.page ? { skip: (query.page - 1) * query.pageSize, take: query.pageSize } : { take: query.limit }),
     });
+    if (query.page) return { payments, total: await prisma.payment.count({ where }), page: query.page, pageSize: query.pageSize };
     return { payments };
   });
 
@@ -955,4 +978,4 @@ if (process.env.NODE_ENV !== 'test') {
     await prisma.$disconnect().catch(() => undefined);
     process.exit(1);
   });
-        }
+                                                                                       }
