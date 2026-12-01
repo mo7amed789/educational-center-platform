@@ -218,4 +218,28 @@ describe('activity log client', () => {
     expect(html.includes('JSON.stringify(safeText(s.name))')).toBe(false);
     expect(html.includes('jsArg(safeText(s.name))')).toBe(true);
   });
+
+  it('links each log row to that record history in Arabic', () => {
+    const { ctx } = fixture();
+    const cell = ctx.activityRecordCell({ entity: 'Student', entityId: 1042 });
+    expect(cell).toContain('<button');
+    expect(cell).toContain("activityFor('Student', '1042', 'طالب #1042')");
+    expect(cell).toContain('طالب');
+  });
+
+  it('leaves a row without a record as plain text', () => {
+    const { ctx } = fixture();
+    expect(ctx.activityRecordCell({ entity: 'User', entityId: null })).toBe('User');
+    expect(ctx.activityRecordCell({ entity: 'Group' })).toBe('Group');
+    expect(ctx.activityRecordCell({})).toBe('');
+  });
+
+  it('keeps an unknown record type readable and the attribute intact', () => {
+    const { ctx } = fixture();
+    const cell = ctx.activityRecordCell({ entity: 'Mystery', entityId: 'a"b' });
+    expect(cell).toContain('Mystery');
+    const onclick = (cell.match(/onclick="([^"]*)"/) || [])[1] || '';
+    expect(onclick).toContain('activityFor(');
+    expect(onclick.endsWith(')')).toBe(true);
+  });
 });
