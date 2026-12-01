@@ -99,12 +99,12 @@ describe('finance permission boundaries on non-finance workflows', () => {
   });
   it('retains a real zero rather than inventing demo revenue or active lessons', () => {
     const html = readFileSync('center-admin-v2.html', 'utf8'); const start = html.indexOf('function renderDashboardView(c)'); const end = html.indexOf('/* 2. STUDENTS VIEW */', start);
-    const render = new Function('STATE', 'getSvgIcon', 'safeText', pageStubs + html.slice(start, end) + '; return renderDashboardView;');
+    const render = new Function('STATE', 'getSvgIcon', 'safeText', 'activityAllowed', 'activityRecentHtml', 'loadRecentActivity', pageStubs + html.slice(start, end) + '; return renderDashboardView;');
     const state = { students: [], teachers: [], groups: [], sessions: [], reports: { financialVisible: true, revenue: { amount: 0 }, counts: { students: 0, teachers: 0, groups: 0 } } };
-    const output = { innerHTML: '' }; render(state, () => '', String)(output);
+    const output = { innerHTML: '' }; render(state, () => '', String, () => false, () => '', () => {})(output);
     expect(output.innerHTML).not.toContain('42,850'); expect(output.innerHTML).not.toContain('آمن ومحدث'); expect(output.innerHTML).not.toContain('قاعة 1');
     expect(output.innerHTML).toContain('0');
-    state.reports.financialVisible = false; render(state, () => '', String)(output); expect(output.innerHTML).toContain('غير متاح');
+    state.reports.financialVisible = false; render(state, () => '', String, () => false, () => '', () => {})(output); expect(output.innerHTML).toContain('غير متاح');
   });
   it('keeps the self-only learner loader and omits the superseded cached student branch', () => {
     const html = readFileSync('center-admin-v2.html', 'utf8');

@@ -79,6 +79,78 @@ describe('activity log client', () => {
     expect(ctx.ACTIVITY.loading).toBe(false);
   });
 
+  it('shows recent activity only to the roles that can read the log', () => {
+    const allowed = fixture();
+    allowed.ctx.STATE.currentRole = 'CENTER_OWNER';
+    expect(allowed.ctx.activityRecentHtml()).toContain('آخر النشاط');
+    const denied = fixture();
+    denied.ctx.STATE.currentRole = 'RECEPTIONIST';
+    expect(denied.ctx.activityRecentHtml()).toBe('');
+    return denied.ctx.loadRecentActivity().then(() => expect(denied.requests).toHaveLength(0));
+  });
+
+  it('renders the newest five with their actor and hides a stale response', async () => {
+    const { ctx, requests } = fixture();
+    ctx.STATE.currentRole = 'CENTER_OWNER';
+    const pending = ctx.loadRecentActivity();
+    ctx.STATE.sessionEpoch++;
+    requests[0].resolve({ items: [{ action: 'students.create', user: { name: 'أ. محمود' }, createdAt: '2026-12-01T03:41:00.000Z' }], total: 1 });
+    await pending;
+    expect(ctx.ACTIVITY.recent.items).toEqual([]);
+    expect(ctx.ACTIVITY.recent.loading).toBe(false);
+
+    const second = fixture();
+    second.ctx.STATE.currentRole = 'CENTER_OWNER';
+    const again = second.ctx.loadRecentActivity();
+    second.requests[0].resolve({ items: [{ action: 'finance.payment', user: { name: 'أ. سارة' }, createdAt: '2026-12-01T03:12:00.000Z' }], total: 9 });
+    await again;
+    const html = second.ctx.activityRecentHtml();
+    expect(html).toContain('تسجيل دفعة');
+    expect(html).toContain('أ. سارة');
+    expect(second.requests[0].url).toBe('/api/center/audit-logs?pageSize=5');
+  });
+
+  it('shows the empty and failure states instead of an empty box', async () => {
+    const { ctx, requests } = fixture();
+    ctx.STATE.currentRole = 'CENTER_ADMIN';
+    const pending = ctx.loadRecentActivity();
+    requests[0].resolve({ items: [], total: 0 });
+    await pending;
+    expect(ctx.activityRecentHtml()).toContain('لا يوجد نشاط مسجل بعد');
+
+    const failing = fixture();
+    failing.ctx.STATE.currentRole = 'CENTER_ADMIN';
+    const failingRequest = failing.ctx.loadRecentActivity();
+    failing.requests[0].reject(new Error('تعذر تحميل آخر النشاط.'));
+    await failingRequest;
+    expect(failing.ctx.activityRecentHtml()).toContain('تعذر تحميل آخر النشاط.');
+    expect(failing.ctx.activityRecentHtml()).toContain('إعادة المحاولة');
+  });
+
+  it('turns the quick ranges into calendar days without drifting', () => {
+    const { ctx } = fixture();
+    expect(ctx.activityPresetRange('today', '2026-03-03')).toEqual({ from: '2026-03-03', to: '2026-03-03' });
+    expect(ctx.activityPresetRange('week', '2026-03-03')).toEqual({ from: '2026-02-25', to: '2026-03-03' });
+    expect(ctx.activityPresetRange('month', '2026-03-03')).toEqual({ from: '2026-02-02', to: '2026-03-03' });
+    expect(ctx.activityPresetRange('week', '2026-01-02')).toEqual({ from: '2025-12-27', to: '2026-01-02' });
+    expect(ctx.activityPresetRange('clear')).toEqual({ from: '', to: '' });
+  });
+
+  it('applies a quick range with one request and back to the first page', () => {
+    const { ctx, requests } = fixture();
+    ctx.ACTIVITY.page = 4; ctx.ACTIVITY.action = 'students.';
+    ctx.activityPreset('week');
+    expect(ctx.ACTIVITY.page).toBe(1);
+    expect(ctx.ACTIVITY.from).not.toBe('');
+    expect(ctx.ACTIVITY.to).not.toBe('');
+    expect(requests).toHaveLength(1);
+    expect(requests[0].url).toContain('from=' + ctx.ACTIVITY.from);
+    expect(requests[0].url).toContain('action=students.');
+    ctx.activityPreset('clear');
+    expect(ctx.ACTIVITY.action).toBe('');
+    expect(ctx.ACTIVITY.from).toBe('');
+  });
+
   it('labels known actions in Arabic and falls back to readable text', () => {
     const { ctx } = fixture();
     expect(ctx.activityLabel('students.create')).toBe('إضافة طالب');

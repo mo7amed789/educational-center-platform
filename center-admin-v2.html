@@ -2682,6 +2682,51 @@ function activityDetails(metadata) {
     return key + ': ' + String(value).slice(0, 40);
   }).filter(function(part) { return part; }).join(' · ');
 }
+var ACTIVITY_ROLES_ALLOWED = ['SUPER_ADMIN', 'CENTER_OWNER', 'CENTER_ADMIN'];
+ACTIVITY.recent = { items: [], loaded: false, loading: false, error: '', sequence: 0 };
+function activityAllowed() { return ACTIVITY_ROLES_ALLOWED.indexOf(STATE.currentRole) >= 0; }
+function loadRecentActivity() {
+  if (!STATE.currentUser || !activityAllowed()) return Promise.resolve();
+  if (ACTIVITY.recent.loaded || ACTIVITY.recent.loading) return Promise.resolve();
+  var sequence = ++ACTIVITY.recent.sequence, epoch = STATE.sessionEpoch;
+  ACTIVITY.recent.loading = true; ACTIVITY.recent.error = '';
+  return api('/api/center/audit-logs?pageSize=5').then(function(res) {
+    if (sequence !== ACTIVITY.recent.sequence || epoch !== STATE.sessionEpoch || !STATE.currentUser) return;
+    ACTIVITY.recent.items = res.items || []; ACTIVITY.recent.loaded = true;
+  }).catch(function(error) {
+    if (sequence === ACTIVITY.recent.sequence && epoch === STATE.sessionEpoch) ACTIVITY.recent.error = error.message || 'تعذر تحميل آخر النشاط.';
+  }).finally(function() {
+    if (sequence !== ACTIVITY.recent.sequence) return;
+    ACTIVITY.recent.loading = false;
+    if (epoch !== STATE.sessionEpoch || !STATE.currentUser) return;
+    if (STATE.activeView === 'dashboard') { var c = document.getElementById('appMain'); if (c) renderDashboardView(c); }
+  });
+}
+function activityRecentHtml() {
+  if (!activityAllowed()) return '';
+  var recent = ACTIVITY.recent;
+  var rows = recent.loading || recent.error ? [] : recent.items;
+  var body = recent.error
+    ? safeText(recent.error) + ' <button type="button" class="btn btn-secondary btn-sm" onclick="ACTIVITY.recent.loaded=false;loadRecentActivity()">إعادة المحاولة</button>'
+    : recent.loading ? 'جار التحميل...'
+    : !rows.length ? 'لا يوجد نشاط مسجل بعد.'
+    : '<ul style="list-style:none;margin:0;padding:0;display:grid;gap:10px">' + rows.map(function(row) {
+        var actor = row.user && row.user.name ? safeText(row.user.name) : (row.userId ? 'مستخدم محذوف' : 'النظام');
+        return '<li style="display:flex;gap:10px;align-items:baseline;justify-content:space-between;border-bottom:1px solid var(--border);padding-bottom:8px">' +
+          '<span><strong>' + safeText(activityLabel(row.action)) + '</strong><small style="display:block;color:var(--tx-muted)">' + actor + '</small></span>' +
+          '<small style="color:var(--tx-muted);font-family:var(--font-num);white-space:nowrap">' + safeText(activityTime(row.createdAt)) + '</small></li>';
+      }).join('') + '</ul>';
+  return `
+    <div class="panel" id="recentActivityPanel" style="margin-top:16px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px">
+        <h3 style="margin:0">آخر النشاط</h3>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="switchView('activity')">عرض السجل الكامل</button>
+      </div>
+      <p class="panel-subtitle" style="margin-top:0">أحدث خمس عمليات مسجلة على المركز، للعرض فقط.</p>
+      <div id="recentActivityBody" role="status">${body}</div>
+    </div>
+  `;
+}
 function activityQuery() {
   var params = ['page=' + ACTIVITY.page, 'pageSize=' + ACTIVITY.pageSize];
   if (ACTIVITY.action) params.push('action=' + encodeURIComponent(ACTIVITY.action));
@@ -2706,6 +2751,25 @@ function loadActivity() {
     ACTIVITY.loading = false;
     if (STATE.activeView === 'activity') { var c = document.getElementById('appMain'); if (c) renderActivityView(c); }
   });
+}
+function activityDayString(date) {
+  return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
+}
+function activityToday() { return activityDayString(new Date()); }
+function activityPresetRange(key, today) {
+  var base = today || activityToday();
+  var parts = base.split('-').map(Number);
+  var end = new Date(parts[0], parts[1] - 1, parts[2]);
+  if (key === 'today') return { from: base, to: base };
+  if (key === 'week') { var week = new Date(end.getTime()); week.setDate(week.getDate() - 6); return { from: activityDayString(week), to: base }; }
+  if (key === 'month') { var month = new Date(end.getTime()); month.setDate(month.getDate() - 29); return { from: activityDayString(month), to: base }; }
+  return { from: '', to: '' };
+}
+function activityPreset(key) {
+  var range = activityPresetRange(key);
+  ACTIVITY.from = range.from; ACTIVITY.to = range.to;
+  if (key === 'clear') ACTIVITY.action = ''; ACTIVITY.page = 1; ACTIVITY.loaded = false; ACTIVITY.error = ''; ACTIVITY.sequence++;
+  loadActivity();
 }
 function activityFilter(key, value) {
   ACTIVITY[key] = value || ''; ACTIVITY.page = 1; ACTIVITY.loaded = false; ACTIVITY.error = ''; ACTIVITY.sequence++;
@@ -2736,7 +2800,14 @@ function renderActivityView(c) {
         <div class="field"><label for="activityFrom">من تاريخ</label><input id="activityFrom" type="date" value="${safeText(ACTIVITY.from)}" onchange="activityFilter('from', this.value)"></div>
         <div class="field"><label for="activityTo">إلى تاريخ</label><input id="activityTo" type="date" value="${safeText(ACTIVITY.to)}" onchange="activityFilter('to', this.value)"></div>
         <div class="field"><label for="activityAction">نوع الإجراء</label><select id="activityAction" onchange="activityFilter('action', this.value)">${ACTIVITY_ACTION_GROUPS.map(function(option) { return '<option value="' + option[0] + '"' + (option[0] === ACTIVITY.action ? ' selected' : '') + '>' + option[1] + '</option>'; }).join('')}</select></div>
-        ${filtered ? '<button type="button" class="btn btn-secondary btn-sm" onclick="activityFilter(\'from\', \'\');activityFilter(\'to\', \'\');activityFilter(\'action\', \'\')">مسح الفلتر</button>' : ''}
+        <div class="field" style="min-width:0"><label>فترات سريعة</label><div style="display:flex;gap:6px;flex-wrap:wrap">
+          ${[['today', 'اليوم'], ['week', 'آخر 7 أيام'], ['month', 'آخر 30 يوماً']].map(function(preset) {
+            var range = activityPresetRange(preset[0]);
+            var active = ACTIVITY.from === range.from && ACTIVITY.to === range.to;
+            return '<button type="button" class="btn ' + (active ? '' : 'btn-secondary') + ' btn-sm" aria-pressed="' + (active ? 'true' : 'false') + '" onclick="activityPreset(\'' + preset[0] + '\')">' + preset[1] + '</button>';
+          }).join('')}
+          ${filtered ? '<button type="button" class="btn btn-secondary btn-sm" onclick="activityPreset(\'clear\')">مسح الفلتر</button>' : ''}
+        </div></div>
       </div>
       <p id="activitySummary" role="status" style="margin:8px 0 0">${summary}</p>
     </div>
@@ -2860,6 +2931,7 @@ function renderDashboardView(c) {
       </div>
     </div>
   `;
+  if (activityAllowed()) { c.insertAdjacentHTML('beforeend', activityRecentHtml()); loadRecentActivity(); }
 }
 
 function openBillingSummary(status) {
