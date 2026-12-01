@@ -1543,6 +1543,46 @@ dialog.custom-modal::backdrop {
   to { transform: translateY(0) scale(1); opacity: 1; }
 }
 
+/* CONNECTION BANNER */
+.connection-banner {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 3500;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 10px 16px;
+  background: #7d1f2e;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.7;
+  text-align: center;
+  box-shadow: var(--shadow-md);
+}
+.connection-banner.visible { display: flex; }
+.connection-banner[hidden] { display: none; }
+.connection-banner button {
+  background: #fff;
+  color: #7d1f2e;
+  border: 0;
+  border-radius: 30px;
+  padding: 6px 16px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+.connection-banner button:hover { background: #f4e6e8; }
+body.connection-banner-open { padding-top: var(--connection-banner-h, 0px); }
+body.connection-banner-open .role-gate { top: var(--connection-banner-h, 0px); }
+body.connection-banner-open .sidebar { top: var(--connection-banner-h, 0px); }
+body.connection-banner-open .topbar { top: var(--connection-banner-h, 0px); }
+
 /* RESPONSIVE DESIGN */
 @media (max-width: 860px) {
   .sidebar {
@@ -1882,6 +1922,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 </head>
 <body>
 
+<!-- CONNECTION BANNER -->
+<div class="connection-banner" id="connectionBanner" role="alert" hidden>
+  <span>تعذر الاتصال بالخادم. تأكد أن التطبيق يعمل على هذا الجهاز، ثم أعد المحاولة.</span>
+  <button type="button" onclick="window.location.reload()">إعادة المحاولة</button>
+</div>
+
 <!-- AMBIENT AURORA MESH BACKGROUND -->
 <div class="bg-aurora">
   <div class="bg-aurora-blob bg-aurora-blob-1"></div>
@@ -2031,7 +2077,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 <dialog class="custom-modal" id="studentDetailModal">
   <div class="modal-header">
     <h2 id="sdmName">تفاصيل الطالب</h2>
-    <button class="modal-close-btn" onclick="studentDetailModal.close()">×</button>
+    <button class="modal-close-btn" type="button" aria-label="إغلاق النافذة" onclick="studentDetailModal.close()">×</button>
   </div>
   <div id="sdmContent">
     <!-- Rendered dynamically -->
@@ -2042,7 +2088,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 <dialog class="custom-modal" id="studentFormModal">
   <div class="modal-header">
     <h2 id="sfmTitle">إضافة طالب جديد</h2>
-    <button class="modal-close-btn" onclick="studentFormModal.close()">×</button>
+    <button class="modal-close-btn" type="button" aria-label="إغلاق النافذة" onclick="studentFormModal.close()">×</button>
   </div>
   <form onsubmit="return submitStudentForm(event)">
     <input type="hidden" id="sfmId">
@@ -2073,7 +2119,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 <dialog class="custom-modal" id="paymentModal">
   <div class="modal-header">
     <h2>تسجيل دفعة اشتراك جديدة</h2>
-    <button class="modal-close-btn" onclick="paymentModal.close()">×</button>
+    <button class="modal-close-btn" type="button" aria-label="إغلاق النافذة" onclick="paymentModal.close()">×</button>
   </div>
   <form onsubmit="return submitPaymentForm(event)">
     <input type="hidden" id="pmStudentId">
@@ -2102,16 +2148,21 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     </div>
     <div style="display:flex;gap:10px;justify-content:flex-end">
       <button type="button" class="btn btn-secondary" onclick="paymentModal.close()">إلغاء</button>
-      <button type="submit" class="btn btn-success">تأكيد الدفع وإصدار الإيصال</button>
+      <button type="submit" class="btn btn-success" id="pmSubmit">تأكيد الدفع وإصدار الإيصال</button>
     </div>
   </form>
+</dialog>
+
+<dialog class="custom-modal" id="paymentHistoryModal" style="max-width:700px">
+ <div class="modal-header"><h2>المدفوعات المسجلة</h2><button type="button" class="modal-close-btn" onclick="document.getElementById('paymentHistoryModal').close()" aria-label="إغلاق سجل المدفوعات">×</button></div>
+ <div id="paymentHistoryContent" aria-live="polite"></div>
 </dialog>
 
 <!-- ELECTRONIC RECEIPT PRINT MODAL -->
 <dialog class="custom-modal" id="receiptModal" style="max-width:480px">
   <div class="modal-header">
     <h2>إيصال الاستلام الإلكتروني</h2>
-    <button class="modal-close-btn" onclick="receiptModal.close()">×</button>
+    <button class="modal-close-btn" type="button" aria-label="إغلاق النافذة" onclick="receiptModal.close()">×</button>
   </div>
   <div id="receiptContent">
     <!-- Rendered dynamically -->
@@ -2161,22 +2212,52 @@ function api(endpoint, options) {
     INVALID_ENROLLMENT: 'الطالب غير مسجل في هذه المجموعة.',
     PREVIEW_OUT_OF_DATE: 'تغيرت البيانات منذ المعاينة. اضغط معاينة مرة أخرى.',
     EXAM_RESULTS_PUBLISHED: 'نتائج هذا الامتحان منشورة ولا يمكن تعديلها إلا بتصحيح.',
-    RESULT_ALREADY_RECORDED: 'تم تسجيل نتيجة هذا الطالب من قبل.'
+    RESULT_ALREADY_RECORDED: 'تم تسجيل نتيجة هذا الطالب من قبل.',
+    INVALID_CREDENTIALS: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
+    UNAUTHENTICATED: 'انتهت الجلسة أو لم يتم تسجيل الدخول. سجّل الدخول من جديد.',
+    MFA_REQUIRED: 'أدخل رمز التحقق بخطوتين من تطبيقك.',
+    INVALID_MFA_CODE: 'رمز التحقق غير صحيح. أدخل الرمز الحالي من التطبيق.',
+    FORBIDDEN: 'ليس لديك صلاحية لتنفيذ هذا الإجراء.',
+    PASSWORD_MUST_CHANGE: 'يجب تغيير كلمة المرور قبل المتابعة.'
   };
   var opts = options || {};
   opts.headers = Object.assign(opts.body && !(opts.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}, opts.headers || {});
   return fetch(API_BASE + endpoint, opts).then(function(res) {
+    setConnectionBanner(false);
     return res.json().catch(function() { return {}; }).then(function(data) {
       if (!res.ok) {
         var err = new Error(data.error || 'REQUEST_FAILED');
-        err.message = API_ERROR_AR[data.error] || data.message || data.error || 'حدث خطأ في الطلب';
+        err.message = data.message || API_ERROR_AR[data.error] || data.error || 'حدث خطأ في الطلب';
         err.code = data.error || 'REQUEST_FAILED';
         err.status = res.status;
         throw err;
       }
       return data;
     });
+  }, function() {
+    // The request never reached the server: the local app is stopped, restarting
+    // after an update, or the machine lost its connection. Say so in Arabic and
+    // keep a visible banner until a request succeeds again.
+    var offline = new Error('NETWORK_ERROR');
+    offline.message = 'تعذر الاتصال بالخادم. تأكد أن التطبيق يعمل على هذا الجهاز ثم أعد المحاولة.';
+    offline.code = 'NETWORK_ERROR';
+    offline.status = 0;
+    offline.network = true;
+    setConnectionBanner(true);
+    throw offline;
   });
+}
+
+function setConnectionBanner(show) {
+  if (typeof document === 'undefined' || !document.getElementById) return;
+  var banner = document.getElementById('connectionBanner');
+  if (!banner) return;
+  banner.hidden = !show;
+  banner.classList[show ? 'add' : 'remove']('visible');
+  var body = document.body;
+  if (!body) return;
+  body.classList[show ? 'add' : 'remove']('connection-banner-open');
+  body.style.setProperty('--connection-banner-h', show ? (banner.offsetHeight || 0) + 'px' : '0px');
 }
 
 function snack(msg, type) {
@@ -2185,7 +2266,9 @@ function snack(msg, type) {
   var toast = document.createElement('div');
   toast.className = 'toast';
   var icon = type === 'success' ? '✅' : type === 'error' ? '❌' : 'ℹ️';
-  toast.innerHTML = '<span>' + icon + '</span><span>' + msg + '</span>';
+  var symbol = document.createElement('span'); symbol.textContent = icon;
+  var message = document.createElement('span'); message.textContent = String(msg);
+  toast.appendChild(symbol); toast.appendChild(message);
   c.appendChild(toast);
   setTimeout(function() {
     toast.style.opacity = '0';
@@ -2256,7 +2339,7 @@ function handleLogin(e) {
     initSession(res.user);
   })
   .catch(function(err) {
-    if (err.message === 'MFA_REQUIRED') {
+    if (err.code === 'MFA_REQUIRED' || err.message === 'MFA_REQUIRED') {
       document.getElementById('mfaField').style.display = 'block';
       document.getElementById('loginMfa').focus();
       statusEl.textContent = 'أدخل رمز التحقق بخطوتين من تطبيقك';
@@ -2272,6 +2355,9 @@ function handleLogin(e) {
 
 function clearCenterData() {
   STATE.sessionEpoch += 1;
+  if (typeof BACKFILL !== 'undefined') { BACKFILL.count=null; BACKFILL.month=''; BACKFILL.sequence++; }
+  if (typeof PAYMENT_HISTORY !== 'undefined') { PAYMENT_HISTORY.sequence++; PAYMENT_HISTORY.items = []; }
+  if (typeof BILLING !== 'undefined') { clearTimeout(BILLING.timer); BILLING.sequence++; BILLING.items = []; BILLING.total = 0; BILLING.loaded = false; BILLING.loading = false; BILLING.error = ''; BILLING.q = ''; BILLING.month = ''; BILLING.groupId = ''; BILLING.status = ''; BILLING.page = 1; }
   if (typeof newKioskProfile === 'function') KIOSK_PROFILE = newKioskProfile();
   STATE.teachers = []; STATE.groups = []; STATE.courses = []; STATE.classrooms = [];
   STATE.students = []; STATE.sessions = []; STATE.subscriptions = []; STATE.attendance = {};
@@ -2282,7 +2368,7 @@ function clearCenterData() {
 function clearPrivateView() {
   document.querySelectorAll('dialog').forEach(function(dialog) { if (dialog.open) dialog.close(); });
   document.querySelectorAll('dialog form').forEach(function(form) { form.reset(); });
-  ['appMain', 'receiptContent', 'sdmContent', 'kioskResultBox'].forEach(function(id) {
+  ['appMain', 'receiptContent', 'paymentHistoryContent', 'sdmContent', 'kioskResultBox'].forEach(function(id) {
     var element = document.getElementById(id); if (element) element.innerHTML = '';
   });
 }
@@ -2498,10 +2584,9 @@ function loadAllCenterData() {
     if (epoch === STATE.sessionEpoch) { STATE.sessions = []; STATE.sessionsAvailable = false; }
   }) : Promise.resolve();
 
-  var p5 = canNavigate('subscriptions') ? api('/api/center/subscriptions').then(function(res) {
-    if (epoch !== STATE.sessionEpoch) return;
-    STATE.subscriptions = res.items || [];
-  }).catch(function() {}) : Promise.resolve();
+  // Billing owns a paged request when opened. Do not preload 1000 private fee rows on every dashboard refresh.
+  if (typeof BILLING !== 'undefined') BILLING.loaded = false;
+  var p5 = Promise.resolve();
 
   Promise.allSettled([p1, p2, p3, p4, p5]).finally(function() {
     if (epoch === STATE.sessionEpoch && STATE.currentUser) { STATE.centerLoading = false; renderActiveView(); }
@@ -2560,11 +2645,13 @@ function renderDashboardView(c) {
       </div>
     </div>
 
+    ${STATE.currentRole === 'CENTER_OWNER' && totalStudents === 0 ? `<section class="panel setup-guide"><p class="collection-eyebrow">بداية منظمة لسنترك</p><h2 class="panel-title">جهز أول مجموعة، ثم سجل أول طالب</h2><p class="monthly-note">هذه الخطوات من البيانات المحملة لحسابك، لا تضيف بيانات تجريبية ولا تغير إعداداتك تلقائيا. راجع فرع كل طالب ومدرس عند إضافته.</p><ol class="setup-guide-steps"><li><span>${totalTeachers > 0 ? 'مسجل' : 'ابدأ هنا'}</span><strong>هيئة التدريس</strong><p>أضف المدرس ومادته وفرعه.</p><button class="btn btn-secondary btn-sm" onclick="switchView('teachers')">إدارة المدرسين</button></li><li><span>${totalGroups > 0 ? 'مسجل' : 'الخطوة التالية'}</span><strong>المجموعات والجدول</strong><p>حدد السعر والأيام والمدرس قبل التسجيل.</p><button class="btn btn-secondary btn-sm" onclick="switchView('groups')">إدارة المجموعات</button></li><li><span>ثم ابدأ التسجيل</span><strong>أول طالب</strong><p>اربطه بالمجموعة الصحيحة، وراجع بيانات ولي أمره.</p><button class="btn btn-sm" onclick="openStudentModal()">تسجيل طالب</button></li></ol></section>` : ''}
     <nav class="daily-shortcuts" aria-label="المهام اليومية">
       <button type="button" class="btn btn-secondary" onclick="switchView('students')">${getSvgIcon('students')} دليل الطلاب</button>
       <button type="button" class="btn btn-secondary" onclick="switchView('attendance')">${getSvgIcon('check')} سجل الحضور</button>
       ${canNavigate('subscriptions') ? `<button type="button" class="btn btn-secondary" onclick="switchView('subscriptions')">${getSvgIcon('receipt')} الاشتراكات والفوترة</button>` : ''}
     </nav>
+    ${STATE.reports && STATE.reports.financialVisible && canNavigate('subscriptions') ? `<section class="panel collection-actions" aria-label="متابعة التحصيل"><div><p class="collection-eyebrow">متابعة تحصيل شهر ${safeText(STATE.reports.month || '')}</p><h2 class="panel-title">أرقام واضحة، وخطوة مباشرة للتحصيل</h2><p class="monthly-note">من السجلات المالية الفعلية. الأعداد تخص الاشتراكات، وليست عدد الطلاب أو المبالغ المتبقية.</p></div><div class="collection-actions-grid"><button type="button" onclick="openBillingSummary('overdue')"><strong>${STATE.reports.overdue == null ? 'غير متاح' : STATE.reports.overdue}</strong><span>اشتراك متأخر</span><small>عرض قائمة المتأخرات</small></button><button type="button" onclick="openBillingSummary('partial')"><strong>${(STATE.reports.subscriptions || {}).partial || 0}</strong><span>سداد جزئي</span><small>متابعة باقي السداد</small></button><button type="button" onclick="openBillingSummary('paid')"><strong>${STATE.reports.collected == null ? 'غير متاح' : STATE.reports.collected.toLocaleString('en-US')}</strong><span>ج.م مدفوعات مسجلة للشهر</span><small>عرض الاشتراكات المسددة</small></button></div>${STATE.reports.unrecordedPaid ? `<p class="collection-warning" role="status">${STATE.reports.unrecordedPaid} اشتراك مسدد بدون سجل دفع. راجع لوحة المعاينة في الفوترة، ولا تعتبرها تحصيلات مسجلة.</p>` : ''}</section>` : ''}
     <section class="panel daily-panel" aria-labelledby="dailySessionsHeading">
       <div class="panel-header">
         <div><h2 class="panel-title" id="dailySessionsHeading">حصص اليوم</h2><span class="panel-subtitle"><time datetime="${today}">${safeText(new Intl.DateTimeFormat('ar-EG', { dateStyle: 'full' }).format(new Date(today + 'T12:00:00')))}</time></span></div>
@@ -2624,6 +2711,13 @@ function renderDashboardView(c) {
       </div>
     </div>
   `;
+}
+
+function openBillingSummary(status) {
+  if (!canNavigate('subscriptions')) return;
+  clearTimeout(BILLING.timer); BILLING.sequence++; BILLING.loading = false; BILLING.loaded = false; BILLING.error = '';
+  BILLING.q = ''; BILLING.groupId = ''; BILLING.status = status; BILLING.month = STATE.reports && STATE.reports.month || ''; BILLING.page = 1;
+  switchView('subscriptions');
 }
 
 function prioritizeTodaySessions(sessions, date) {
@@ -3216,36 +3310,82 @@ function bulkMarkAttendance(status) {
 }
 
 /* Owner/admin action: create payment records for fees marked paid that have none. Preview first, then explicit confirm. */
-var BACKFILL = { count: null };
+var BACKFILL = { count: null, month: '', sequence: 0, busy: false };
 function backfillSay(text) { var el = document.getElementById('backfillMessage'); if (el) el.textContent = text; }
-function backfillReset() { BACKFILL.count = null; var b = document.getElementById('backfillConfirmBtn'); if (b) b.style.display = 'none'; backfillSay(''); }
+function backfillReset() { BACKFILL.count = null; BACKFILL.month = ''; BACKFILL.sequence++; var b = document.getElementById('backfillConfirmBtn'); if (b) b.style.display = 'none'; backfillSay(''); }
 function backfillPreview() {
+  if (BACKFILL.busy) return;
   var month = document.getElementById('backfillMonth').value;
   if (!month) return backfillSay('اختر الشهر أولاً.');
+  backfillReset(); var sequence=BACKFILL.sequence,epoch=STATE.sessionEpoch;
   backfillSay('جار الحساب...');
-  api('/api/center/finance/backfill-payments', { method: 'POST', body: JSON.stringify({ month: month }) }).then(function(res) {
-    BACKFILL.count = res.count;
+  return api('/api/center/finance/backfill-payments', { method: 'POST', body: JSON.stringify({ month: month }) }).then(function(res) {
+    if(sequence!==BACKFILL.sequence||epoch!==STATE.sessionEpoch||document.getElementById('backfillMonth')?.value!==month)return;
+    BACKFILL.count = res.count; BACKFILL.month = month;
     var b = document.getElementById('backfillConfirmBtn');
     if (b) b.style.display = res.count > 0 ? '' : 'none';
     backfillSay(res.count > 0 ? 'سيتم إنشاء ' + res.count + ' سجل دفع بإجمالي ' + res.totalAmount.toLocaleString() + ' ج.م لشهر ' + month + '. لم يتم إنشاء شيء بعد.' : 'لا توجد شهور مدفوعة بدون سجل دفع في هذا الشهر.');
-  }).catch(function(error) { backfillSay(error.message || 'تعذر الحساب.'); });
+  }).catch(function(error) { if(sequence===BACKFILL.sequence&&epoch===STATE.sessionEpoch)backfillSay(error.message || 'تعذر الحساب.'); });
 }
 function backfillConfirm() {
+  if (BACKFILL.busy) return;
   var month = document.getElementById('backfillMonth').value;
-  if (BACKFILL.count == null || !month) return backfillSay('اضغط معاينة أولاً.');
+  if (BACKFILL.count == null || !month || BACKFILL.month!==month) return backfillSay('اضغط معاينة أولاً.');
+  var epoch=STATE.sessionEpoch,sequence=BACKFILL.sequence; BACKFILL.busy=true;
   var b = document.getElementById('backfillConfirmBtn'); if (b) b.disabled = true;
-  api('/api/center/finance/backfill-payments', { method: 'POST', body: JSON.stringify({ month: month, confirm: true, expectedCount: BACKFILL.count }) }).then(function(res) {
+  return api('/api/center/finance/backfill-payments', { method: 'POST', body: JSON.stringify({ month: month, confirm: true, expectedCount: BACKFILL.count }) }).then(function(res) {
+    if(epoch!==STATE.sessionEpoch||sequence!==BACKFILL.sequence)return;
     BACKFILL.count = null; if (b) b.style.display = 'none';
+    if (typeof BILLING !== 'undefined') BILLING.loaded = false;
     backfillSay('تم إنشاء ' + res.count + ' سجل دفع بإجمالي ' + res.totalAmount.toLocaleString() + ' ج.م.');
   }).catch(function(error) {
+    if(epoch!==STATE.sessionEpoch||sequence!==BACKFILL.sequence)return;
     BACKFILL.count = null; if (b) b.style.display = 'none';
     backfillSay(error.code === 'PREVIEW_OUT_OF_DATE' ? 'تغيرت البيانات منذ المعاينة. اضغط معاينة مرة أخرى.' : (error.message || 'تعذر الإنشاء.'));
-  }).finally(function() { if (b) b.disabled = false; });
+  }).finally(function() { BACKFILL.busy=false; if (b && epoch===STATE.sessionEpoch) b.disabled = false; });
 }
+
+/* Billing list: search, filters and paging are done by the server so every fee can be reached. */
+var BILLING = { q: '', month: '', status: '', groupId: '', page: 1, pageSize: 50, items: [], total: 0, loaded: false, loading: false, error: '', sequence: 0, timer: null };
+function billingQuery() {
+  var params = ['page=' + BILLING.page, 'pageSize=' + BILLING.pageSize];
+  if (BILLING.q) params.push('q=' + encodeURIComponent(BILLING.q));
+  if (BILLING.month) params.push('month=' + encodeURIComponent(BILLING.month));
+  if (BILLING.status) params.push('status=' + encodeURIComponent(BILLING.status));
+  if (BILLING.groupId) params.push('groupId=' + encodeURIComponent(BILLING.groupId));
+  return '/api/center/subscriptions?' + params.join('&');
+}
+function loadBilling() {
+  if (!STATE.currentUser || !canNavigate('subscriptions')) return Promise.resolve();
+  var sequence = ++BILLING.sequence, epoch = STATE.sessionEpoch;
+  BILLING.loading = true; BILLING.error = '';
+  if (STATE.activeView === 'subscriptions') { var holder = document.getElementById('appMain'); if (holder) renderSubscriptionsView(holder); }
+  return api(billingQuery()).then(function(res) {
+    if (sequence !== BILLING.sequence || epoch !== STATE.sessionEpoch || !STATE.currentUser) return;
+    BILLING.items = res.items || []; BILLING.total = res.total || 0; BILLING.loaded = true;
+    var last = Math.max(1, Math.ceil(BILLING.total / BILLING.pageSize));
+    if (BILLING.page > last) { BILLING.page = last; return loadBilling(); }
+  }).catch(function(error) {
+    if (sequence === BILLING.sequence && epoch === STATE.sessionEpoch) BILLING.error = error.message || 'تعذر تحميل الاشتراكات.';
+  }).finally(function() {
+    if (sequence !== BILLING.sequence || epoch !== STATE.sessionEpoch) return;
+    BILLING.loading = false;
+    if (STATE.activeView === 'subscriptions') { var c = document.getElementById('appMain'); if (c) renderSubscriptionsView(c); }
+  });
+}
+function billingFilter(key, value, immediate) {
+  BILLING[key] = value; BILLING.page = 1; BILLING.loaded = false; BILLING.error = ''; BILLING.sequence++;
+  clearTimeout(BILLING.timer);
+  BILLING.timer = setTimeout(function() { if (STATE.activeView === 'subscriptions') loadBilling(); }, immediate ? 0 : 350);
+}
+function billingPage(delta) { BILLING.page = Math.max(1, BILLING.page + delta); BILLING.loaded = false; loadBilling(); }
 
 /* 8. FINTECH SUBSCRIPTIONS & BILLING VIEW */
 function renderSubscriptionsView(c) {
-  var subs = STATE.subscriptions;
+  if (!BILLING.loaded && !BILLING.loading && !BILLING.error) loadBilling();
+  var subs = BILLING.loading || BILLING.error ? [] : BILLING.items;
+  var lastPage = Math.max(1, Math.ceil(BILLING.total / BILLING.pageSize));
+  var focusId = document.activeElement && document.activeElement.id;
 
   c.innerHTML = `
     <div class="view-header">
@@ -3267,9 +3407,20 @@ function renderSubscriptionsView(c) {
       <p id="backfillMessage" role="status" style="margin-bottom:0"></p>
     </div>` : ''}
 
-    <div class="panel" style="padding:0;overflow:hidden">
+    <div class="panel" id="billingFilters" style="margin-bottom:16px">
+      <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">
+        <div class="field"><label for="billingQ">بحث باسم الطالب</label><input id="billingQ" type="search" maxlength="100" value="${safeText(BILLING.q)}" oninput="billingFilter('q', this.value.trim(), false)"></div>
+        <div class="field"><label for="billingMonth">الشهر</label><input id="billingMonth" type="month" value="${safeText(BILLING.month)}" onchange="billingFilter('month', this.value, true)"></div>
+        <div class="field"><label for="billingGroup">المجموعة</label><select id="billingGroup" onchange="billingFilter('groupId', this.value, true)"><option value="">كل المجموعات</option>${(STATE.groups || []).map(function(g) { return '<option value="' + g.id + '"' + (String(g.id) === String(BILLING.groupId) ? ' selected' : '') + '>' + safeText(g.grade) + '</option>'; }).join('')}</select></div>
+        <div class="field"><label for="billingStatus">حالة السداد</label><select id="billingStatus" onchange="billingFilter('status', this.value, true)">${[['', 'الكل'], ['paid', 'مسدد'], ['partial', 'سداد جزئي'], ['pending', 'غير مسدد'], ['overdue', 'متأخر']].map(function(o) { return '<option value="' + o[0] + '"' + (o[0] === BILLING.status ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('')}</select></div>
+      </div>
+      <p id="billingSummary" role="status" style="margin:8px 0 0">${BILLING.error ? safeText(BILLING.error) + ' <button class="btn btn-secondary btn-sm" onclick="loadBilling()">إعادة المحاولة</button>' : BILLING.loading ? 'جار التحميل...' : BILLING.total + ' اشتراك'}</p>
+    </div>
+
+    ${!subs.length && !BILLING.loading && !BILLING.error ? '<div class="panel" style="text-align:center;padding:28px" role="status">لا توجد اشتراكات تطابق البحث.</div>' : ''}
+    <div class="panel" style="padding:0;overflow:hidden;${!subs.length ? 'display:none' : ''}">
       <div class="table-wrapper" style="border:none">
-        <table class="data-table">
+        <table class="data-table billing-table">
           <thead>
             <tr>
               <th>الطالب</th>
@@ -3282,21 +3433,21 @@ function renderSubscriptionsView(c) {
             </tr>
           </thead>
           <tbody>
-            ${subs.slice(0, 50).map(function(s) {
+            ${!subs.length && !BILLING.loading ? '<tr><td colspan="7" style="text-align:center;padding:32px">لا توجد اشتراكات تطابق البحث.</td></tr>' : ''}${subs.map(function(s) {
               var student = s.student || STATE.students.find(function(std) { return std.id === s.studentId; });
               var group = s.group || STATE.groups.find(function(grp) { return grp.id === s.groupId; });
-              var statusBadge = s.status === 'paid' ? '<span class="badge badge-success">مسدد بالكامل ✅</span>' : s.status === 'partial' ? '<span class="badge badge-warning">سداد جزئي ⏳</span>' : '<span class="badge badge-danger">مستحق السداد ⚠️</span>';
+              var shown = s.effectiveStatus || s.status; var statusBadge = shown === 'paid' ? '<span class="badge badge-success">مسدد بالكامل</span>' : shown === 'partial' ? '<span class="badge badge-warning">سداد جزئي</span>' : shown === 'overdue' ? '<span class="badge badge-danger">متأخر السداد</span>' : '<span class="badge badge-danger">مستحق السداد</span>';
 
               return `
                 <tr>
-                  <td><strong>${student ? student.name : 'طالب #' + s.studentId}</strong></td>
-                  <td>${group ? group.grade : 'مجموعة #' + s.groupId}</td>
-                  <td><span style="font-family:var(--font-num);font-weight:700">${s.month}</span></td>
-                  <td><strong style="font-family:var(--font-num)">${s.amount} ج.م</strong></td>
-                  <td><span style="font-family:var(--font-num)">${s.dueOn || s.month + '-10'}</span></td>
-                  <td>${statusBadge}</td>
-                  <td>
-                    <button class="btn btn-secondary btn-sm" onclick="openPaymentForRecord(${s.studentId}, ${s.groupId}, '${s.month}', ${s.amount})">تحصيل / إيصال</button>
+                  <td data-label="الطالب"><strong>${student ? safeText(student.name) : 'طالب #' + s.studentId}</strong></td>
+                  <td data-label="المجموعة">${group ? safeText(group.grade) : 'مجموعة #' + s.groupId}</td>
+                  <td data-label="الشهر"><span style="font-family:var(--font-num);font-weight:700">${s.month}</span></td>
+                  <td data-label="المبلغ"><strong style="font-family:var(--font-num)">${Math.max(0, s.amount - s.discount)} ج.م</strong>${s.discount ? '<small style="display:block;color:var(--tx-muted)">بعد خصم ' + s.discount + ' ج.م</small>' : ''}</td>
+                  <td data-label="الاستحقاق"><span style="font-family:var(--font-num)">${s.dueOn || s.month + '-10'}</span></td>
+                  <td data-label="الحالة">${statusBadge}</td>
+                  <td data-label="إجراء">
+                    <button class="btn btn-secondary btn-sm" onclick="openPaymentForRecord(${s.studentId}, ${s.groupId}, '${s.month}', ${s.amount})">تسجيل دفعة</button><button type="button" class="btn btn-secondary btn-sm" onclick="openPaymentHistory(${s.studentId}, ${s.groupId})">سجل الدفع</button>
                   </td>
                 </tr>
               `;
@@ -3305,27 +3456,48 @@ function renderSubscriptionsView(c) {
         </table>
       </div>
     </div>
+    ${!BILLING.loading && !BILLING.error && BILLING.total > BILLING.pageSize ? `<div style="display:flex;gap:12px;align-items:center;justify-content:center;margin-top:12px"><button type="button" class="btn btn-secondary btn-sm" ${BILLING.page <= 1 ? 'disabled' : ''} onclick="billingPage(-1)">السابق</button><span style="font-family:var(--font-num)">${BILLING.page} / ${lastPage}</span><button type="button" class="btn btn-secondary btn-sm" ${BILLING.page >= lastPage ? 'disabled' : ''} onclick="billingPage(1)">التالي</button></div>` : ''}
   `;
+  if (focusId === 'billingQ') { var q = document.getElementById('billingQ'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
 }
 
-function openPaymentForRecord(studentId, groupId, month, amount) {
-  var student = STATE.students.find(function(s) { return s.id === studentId; });
-  var group = STATE.groups.find(function(g) { return g.id === groupId; });
+var PAYMENT_HISTORY = { studentId:0, groupId:0, page:1, items:[], total:0, sequence:0 };
+function openPaymentHistory(studentId, groupId) {
+  PAYMENT_HISTORY.studentId = studentId; PAYMENT_HISTORY.groupId = groupId; PAYMENT_HISTORY.page = 1;
+  var modal=document.getElementById('paymentHistoryModal'); if(!modal.open) modal.showModal(); loadPaymentHistory();
+}
+function loadPaymentHistory() {
+  var state=PAYMENT_HISTORY, sequence=++state.sequence, epoch=STATE.sessionEpoch;
+  var holder=document.getElementById('paymentHistoryContent'); holder.textContent='جار تحميل المدفوعات...';
+  return api('/api/center/payments?studentId='+state.studentId+'&groupId='+state.groupId+'&page='+state.page+'&pageSize=25').then(function(data) {
+    if(sequence!==state.sequence||epoch!==STATE.sessionEpoch||!holder.isConnected)return;
+    state.items=data.payments||[];state.total=data.total||0;
+    holder.innerHTML='<p class="monthly-note">إجمالي الدفع المسجل لكل شهر ومجموعة. عدة دفعات قد تكون مجمعة في سجل واحد، وليست هذه قائمة إيصالات منفصلة. المراجع المعروضة هي المراجع المحفوظة، وقد تكون مختصرة. لا تضف دفعة جديدة لمجرد إعادة طباعة إيصال.</p>'+(!state.items.length?'<p>لا توجد مدفوعات مسجلة لهذا الطالب في هذه المجموعة.</p>':state.items.map(function(row){return '<article class="learning-day-card" style="margin-bottom:12px"><h3>'+safeText(row.student.name)+' / '+safeText(row.group.grade)+'</h3><p>شهر: <bdi>'+safeText(row.month)+'</bdi> · إجمالي مسجل: <strong>'+safeText(row.amount)+' ج.م</strong></p><p class="monthly-note">المرجع المحفوظ: <bdi>'+safeText(row.reference||'غير مسجل')+'</bdi></p></article>';}).join(''))+'<div style="display:flex;align-items:center;gap:12px"><button class="btn btn-secondary btn-sm" '+(state.page<=1?'disabled':'')+' onclick="PAYMENT_HISTORY.page--;loadPaymentHistory()">السابق</button><span>'+state.page+' / '+Math.max(1,Math.ceil(state.total/25))+'</span><button class="btn btn-secondary btn-sm" '+(state.page*25>=state.total?'disabled':'')+' onclick="PAYMENT_HISTORY.page++;loadPaymentHistory()">التالي</button></div>';
+  }).catch(function(){if(sequence===state.sequence&&epoch===STATE.sessionEpoch)holder.innerHTML='<p role="alert">تعذر تحميل السجل. لا تفترض عدم وجود دفعات.</p><button class="btn btn-secondary" onclick="loadPaymentHistory()">إعادة المحاولة</button>';});
+}
 
+var PAYMENT_BUSY = false;
+function openPaymentForRecord(studentId, groupId, month, amount) {
+  if (PAYMENT_BUSY) return;
+  var record = BILLING.items.find(function(s) { return s.studentId === studentId && s.groupId === groupId && s.month === month; });
+  var student = record && record.student || STATE.students.find(function(s) { return s.id === studentId; });
+  var group = record && record.group || STATE.groups.find(function(g) { return g.id === groupId; });
   document.getElementById('pmStudentId').value = studentId;
   document.getElementById('pmGroupId').value = groupId;
   document.getElementById('pmMonth').value = month;
-  document.getElementById('pmAmount').value = amount || 150;
-  document.getElementById('pmDetails').innerHTML = `
-    <div>الطالب: <strong>${student ? student.name : '#' + studentId}</strong></div>
-    <div>المجموعة: <strong>${group ? group.grade : '#' + groupId}</strong> | شهر: ${month}</div>
-  `;
-
+  document.getElementById('pmAmount').value = '';
+  document.getElementById('pmNote').value = '';
+  document.getElementById('pmMethod').value = 'CASH';
+  document.getElementById('pmDetails').innerHTML = '<div>الطالب: <strong>'+safeText(student ? student.name : '#'+studentId)+'</strong></div><div>المجموعة: <strong>'+safeText(group ? group.grade : '#'+groupId)+'</strong> | شهر: '+safeText(month)+'</div><p class="monthly-note">'+(record?'قيمة الرسم بعد الخصم: '+Math.max(0,record.amount-record.discount)+' ج.م. ':'')+'أدخل الدفعة الجديدة فقط، وليس إجمالي ما دفعه الطالب سابقا. هذه عملية تحصيل جديدة وليست إعادة طباعة إيصال.</p>';
+  var submit = document.getElementById('pmSubmit'); if (submit) { submit.disabled = false; submit.textContent = 'تأكيد الدفع وإصدار الإيصال'; }
   document.getElementById('paymentModal').showModal();
 }
 
 function submitPaymentForm(e) {
   e.preventDefault();
+  if (PAYMENT_BUSY) return false;
+  PAYMENT_BUSY = true; var epoch = STATE.sessionEpoch;
+  var submit = document.getElementById('pmSubmit'); if (submit) { submit.disabled = true; submit.textContent = 'جار تسجيل الدفعة...'; }
   var studentId = Number(document.getElementById('pmStudentId').value);
   var groupId = Number(document.getElementById('pmGroupId').value);
   var month = document.getElementById('pmMonth').value;
@@ -3345,22 +3517,24 @@ function submitPaymentForm(e) {
     })
   })
   .then(function(res) {
+    if (epoch !== STATE.sessionEpoch) return;
     document.getElementById('paymentModal').close();
     snack('تم تسجيل الدفعة بنجاح ورقم الإيصال: ' + res.receiptNumber + (res.remaining > 0 ? ' | المتبقي: ' + res.remaining : ''), 'success');
-    showElectronicReceipt(res.receiptNumber, studentId, groupId, month, amount, method);
+    showElectronicReceipt(res.receiptNumber, studentId, groupId, month, amount, method, res.receipt);
     loadAllCenterData();
   })
   .catch(function(err) {
-    snack(err.message, 'error');
-  });
+    if (epoch === STATE.sessionEpoch) snack(err.message + ' إذا انقطع الاتصال، راجع سجل المدفوعات قبل إعادة الإرسال.', 'error');
+  }).finally(function() { PAYMENT_BUSY = false; if (submit && epoch === STATE.sessionEpoch) { submit.disabled = false; submit.textContent = 'تأكيد الدفع وإصدار الإيصال'; } });
 
   return false;
 }
 
-function showElectronicReceipt(receiptNo, studentId, groupId, month, amount, method) {
+function showElectronicReceipt(receiptNo, studentId, groupId, month, amount, method, receipt) {
   var student = STATE.students.find(function(s) { return s.id === studentId; });
   var group = STATE.groups.find(function(g) { return g.id === groupId; });
-  var now = new Date().toLocaleString('ar-EG');
+  var now = new Date(receipt && receipt.issuedAt || Date.now()).toLocaleString('ar-EG');
+  var methods = { CASH: 'نقدي', CARD: 'بطاقة بنكية', INSTAPAY: 'إنستاباي', VODAFONE_CASH: 'فودافون كاش' };
 
   var modal = document.getElementById('receiptModal');
   var content = document.getElementById('receiptContent');
@@ -3368,9 +3542,9 @@ function showElectronicReceipt(receiptNo, studentId, groupId, month, amount, met
   content.innerHTML = `
     <div class="receipt-voucher">
       <div class="receipt-header">
-        <h3>سنتر أجيال التعليمي</h3>
+        <h3>${safeText(receipt && receipt.centerName || 'السنتر التعليمي')}</h3>
         <p>إيصال سداد اشتراك دراسي معتمد إلكترونياً</p>
-        <div style="font-family:var(--font-num);font-weight:700;font-size:12px;margin-top:6px;color:#4f46e5">رقم الإيصال: ${receiptNo}</div>
+        <div style="font-family:var(--font-num);font-weight:700;font-size:12px;margin-top:6px;color:#4f46e5">رقم الإيصال: ${safeText(receiptNo)}</div>
       </div>
       
       <div class="receipt-row">
@@ -3379,28 +3553,28 @@ function showElectronicReceipt(receiptNo, studentId, groupId, month, amount, met
       </div>
       <div class="receipt-row">
         <span>اسم الطالب:</span>
-        <strong>${student ? student.name : '#' + studentId}</strong>
+        <strong>${safeText(receipt && receipt.studentName || (student ? student.name : '#' + studentId))}</strong>
       </div>
       <div class="receipt-row">
         <span>الصف الدراسي:</span>
-        <span>${group ? group.grade : '-'}</span>
+        <span>${safeText(receipt && receipt.groupName || (group ? group.grade : '-'))}</span>
       </div>
       <div class="receipt-row">
         <span>عن شهر:</span>
-        <span style="font-family:var(--font-num)">${month}</span>
+        <span style="font-family:var(--font-num)">${safeText(receipt && receipt.month || month)}</span>
       </div>
       <div class="receipt-row">
         <span>طريقة السداد:</span>
-        <span>${method}</span>
+        <span>${safeText(methods[receipt && receipt.method || method] || method)}</span>
       </div>
 
       <div class="receipt-row total">
         <span>المبلغ المسدد:</span>
-        <span style="color:#16a34a">${amount} جنيه مصري</span>
+        <span style="color:#16a34a">${safeText(receipt ? receipt.amount : amount)} جنيه مصري</span>
       </div>
 
       <div style="text-align:center;margin-top:16px;font-size:11px;color:#64748b">
-        شكراً لاختياركم سنتر أجيال · تم الحفظ في السجل المالي الآمن
+        شكرا لكم · تم الحفظ في السجل المالي الآمن
       </div>
     </div>
   `;
@@ -3561,7 +3735,7 @@ function loadLearningRole(parent) {
     state.examSchedule = data.examSchedule; state.examResults = data.examResults; state.report = data.report; state.today = data.today; state.recentGrades = data.recentGrades; state.student = data.student; state.code = data.code; state.loaded = true;
   }).catch(function(error) {
     if (!learningStateCurrent(state, sequence, userId, parent)) return;
-    state.error = error.message === 'STUDENT_PROFILE_NOT_LINKED' ? 'حسابك غير مرتبط بملف طالب. تواصل مع إدارة السنتر لربطه.' : 'تعذر تحميل المتابعة. تحقق من التاريخ والشهر وربط الحساب ثم أعد المحاولة.';
+    state.error = (error.code === 'STUDENT_PROFILE_NOT_LINKED' || error.message === 'STUDENT_PROFILE_NOT_LINKED') ? 'حسابك غير مرتبط بملف طالب. تواصل مع إدارة السنتر لربطه.' : 'تعذر تحميل المتابعة. تحقق من التاريخ والشهر وربط الحساب ثم أعد المحاولة.';
   }).finally(function() {
     if (!learningStateCurrent(state, sequence, userId, parent)) return;
     state.loading = false; refreshMonthlyView(view);
@@ -3587,6 +3761,17 @@ function markLearnerNotificationRead(id) {
   api('/api/portal/notifications/'+encodeURIComponent(id)+'/read',{method:'POST',body:JSON.stringify({})}).then(function(){if(!learningStateCurrent(state,sequence,userId,parent))return;var item=state.notifications.items.find(function(row){return row.id===id;});if(item&&!item.readAt){item.readAt=true;state.notifications.unreadInPage=Math.max(0,state.notifications.unreadInPage-1);}}).catch(function(){if(learningStateCurrent(state,sequence,userId,parent))state.notificationError=true;}).finally(function(){if(!learningStateCurrent(state,sequence,userId,parent))return;state.notificationBusy='';refreshMonthlyView(parent?'portal_parent':'portal_student');});
 }
 
+function learnerAttendanceAlertsHtml(state) {
+  var records = state.report && state.report.attendance ? state.report.attendance.records : [];
+  var alerts = records.filter(function(row) { return row.date <= state.date && (row.status === 'ABSENT' || row.status === 'LATE'); }).slice().sort(function(a,b) { return b.date.localeCompare(a.date) || a.groupId - b.groupId; });
+  var absent = alerts.filter(function(row) { return row.status === 'ABSENT'; }).length;
+  var html = '<section class="panel learning-attendance-alerts" aria-label="تنبيهات الحضور"><div class="view-title-group"><h2 class="panel-title">تنبيهات الحضور والتأخير</h2><p class="monthly-note">من سجلات شهر '+safeText(state.month)+' حتى '+safeText(state.date)+'. تتحدث عند فتح المتابعة أو تحديثها. ليست رسائل WhatsApp أو SMS، وعدم التسجيل لا يعني الغياب.</p></div>';
+  if (!alerts.length) return html+'<p class="monthly-empty">لا يوجد غياب أو تأخير مسجل في الفترة المختارة.</p></section>';
+  html += '<div class="learning-alert-summary"><span class="badge badge-danger">'+absent+' غياب مسجل</span><span class="badge badge-warning">'+(alerts.length-absent)+' تأخير</span></div><div class="learning-day-grid">';
+  html += alerts.slice(0,6).map(function(row) { return '<article class="learning-day-card"><p>'+attendanceStatusBadge(row.status,row.status==='ABSENT'?'غياب مسجل':'تأخير مسجل')+'</p><h3>'+safeText(row.subject)+'</h3><p>'+safeText(row.group)+'</p><time>'+safeText(row.date)+'</time></article>'; }).join('');
+  return html+'</div>'+(alerts.length>6?'<p class="monthly-note">أحدث 6 تنبيهات من '+alerts.length+' سجل. كل السجلات في تفاصيل الحضور أدناه.</p>':'')+'</section>';
+}
+
 function learningTodayHtml(state) {
   var statuses = { PRESENT: 'حاضر', ABSENT: 'غائب مسجل', LATE: 'متأخر', EXCUSED: 'بعذر', UNKNOWN: 'حالة تحتاج مراجعة' };
   var lessonStatuses = { scheduled: 'مجدولة', active: 'جارية', completed: 'انتهت', cancelled: 'ملغاة' };
@@ -3599,7 +3784,7 @@ function learningTodayHtml(state) {
   }).join('') + '</div>' : '<p class="monthly-empty">لا توجد حصص بموعد مسجل أو سجلات حضور لهذا اليوم. هذا لا يعني غياب الطالب.</p>';
   html += '</section><section class="panel"><h2 class="panel-title">آخر الدرجات المسجلة</h2><p class="monthly-note">أحدث 5 تقييمات حتى تاريخ المتابعة المختار، وليست جدول امتحانات قادمة.</p>';
   html += state.recentGrades.length ? '<div class="learning-grade-list">' + state.recentGrades.map(function(grade) { return '<article class="learning-grade-card"><div><strong>' + safeText(grade.title) + '</strong><p>' + safeText(grade.subject + ' / ' + grade.group) + '</p><time>' + safeText(grade.assessedOn) + '</time></div><div class="learning-grade-score"><strong dir="ltr">' + grade.score + ' / ' + grade.maxScore + '</strong><span>' + grade.percentage + '%</span></div></article>'; }).join('') + '</div>' : '<p class="monthly-empty">لا توجد درجات مسجلة حتى هذا التاريخ.</p>';
-  return learnerNotificationsHtml(state) + html + '</section>' + learningExamsHtml(state);
+  return learnerAttendanceAlertsHtml(state) + learnerNotificationsHtml(state) + html + '</section>' + learningExamsHtml(state);
 }
 function renderStudentPortalView(c) {
   var state = STUDENT_REPORT;
@@ -3979,12 +4164,12 @@ function loadAutoUpdateStatus() {
     if(!holder.isConnected||document.getElementById('autoUpdateStatus')!==holder||!STATE.currentUser||STATE.currentUser.id!==userId||STATE.currentRole!=='CENTER_OWNER')return;
     var labels={starting:'جارٍ بدء التشغيل',waiting:'بانتظار الفحص التلقائي',checking:'جارٍ فحص main الرسمي',up_to_date:'البرنامج على آخر إصدار',backing_up:'جارٍ حفظ نسخة قاعدة البيانات',installing:'جارٍ تثبيت متطلبات الإصدار',applying_schema:'جارٍ فحص وتطبيق التغيير الآمن للبيانات',restarting:'جارٍ إعادة التشغيل والتحقق',updated:'تم التحديث والتحقق بنجاح',blocked:'التحديث متوقف لحماية النسخة المحلية',rolling_back:'جارٍ استعادة الإصدار والبيانات السابقين',rolled_back:'فشل التحديث وتمت الاستعادة. المراجعة اليدوية مطلوبة',manual_recovery:'تعذرت الاستعادة الآلية. أوقف البرنامج واحتفظ بالنسخة الاحتياطية وراجع سجل المشغل',disabled:'التحديث التلقائي غير مفعل'};
     function time(value){return value?safeText(new Date(value).toLocaleString('ar-EG')):'لم يسجل بعد';}
-    holder.innerHTML='<strong>'+safeText(labels[data.state]||'حالة غير معروفة')+'</strong><p class="monthly-note">'+(data.managed?(data.enabled?'المشغل المدار يعمل والتحديث التلقائي مفعل.':'المشغل المدار يعمل، لكن التطبيق التلقائي متوقف.'):'شغلت هذه النسخة بدون مشغل التحديث. لا تحدث نفسها أثناء التشغيل.')+'</p><p>الإصدار: <span dir="ltr">'+safeText((data.currentCommit||'').slice(0,12)||'غير متاح')+'</span></p><p>آخر فحص: '+time(data.checkedAt)+'<br>الفحص القادم: '+time(data.nextCheckAt)+'</p>'+(data.failureStage?'<p>توقف عند خطوة: <span dir="ltr">'+safeText(data.failureStage)+'</span></p>':'');
+    holder.innerHTML='<strong>'+safeText(labels[data.state]||'حالة غير معروفة')+'</strong><p class="monthly-note">'+(data.managed?(data.enabled?'المشغل المدار يعمل والتحديث التلقائي مفعل.':'المشغل المدار يعمل، لكن التطبيق التلقائي متوقف.'):'شغلت هذه النسخة بدون مشغل التحديث. لا تحدث نفسها أثناء التشغيل.')+'</p><p>الإصدار: <span dir="ltr">'+safeText((data.currentCommit||'').slice(0,12)||'غير متاح')+'</span></p><p>آخر فحص: '+time(data.checkedAt)+'<br>الفحص القادم: '+time(data.nextCheckAt)+'</p>'+'<p>النسخ اليومي المحلي: '+(data.dailyBackupEnabled?'مفعل':'غير مفعل')+'<br>آخر نسخة يومية ناجحة: '+time(data.lastBackupAt)+'</p>'+(data.backupState==='failed'?'<p role="alert">تعذر حفظ النسخة اليومية. راجع مساحة القرص والمشغل. لا توجد نسخة جديدة مؤكدة.</p>':'')+(data.failureStage?'<p>توقف عند خطوة: <span dir="ltr">'+safeText(data.failureStage)+'</span></p>':'');
   }).catch(function(){if(holder.isConnected&&STATE.currentUser&&STATE.currentUser.id===userId)holder.textContent='تعذر قراءة حالة التحديث. راجع المشغل، ولا تفترض أن التحديث نجح.';});
 }
 function addAutoUpdatePanel(container) {
   if(STATE.currentRole!=='CENTER_OWNER')return;
-  container.insertAdjacentHTML('afterbegin','<section class="panel"><h2 class="panel-title">تحديث البرنامج من GitHub</h2><p class="monthly-note">من main في المستودع الرسمي فقط. تحفظ نسخة SQLite أولا، ثم يحدث البرنامج ويعاد تشغيله. أي تغيير قد يفقد بيانات يوقف التحديث ويحاول استعادة النسخة السابقة، مع تحذير واضح إن تعذرت الاستعادة.</p><div id="autoUpdateStatus" role="status"></div><button class="btn btn-secondary" onclick="loadAutoUpdateStatus()">تحديث الحالة</button><p class="monthly-note">التفعيل: AUTO_UPDATE_ENABLED=true في .env ثم التشغيل باستخدام npm run start:managed. للتعطيل اجعل القيمة false وأعد تشغيل المشغل. لا تشغل نسخة ثانية تكتب في قاعدة البيانات نفسها.</p></section>');
+  container.insertAdjacentHTML('afterbegin','<section class="panel"><h2 class="panel-title">تحديث البرنامج من GitHub</h2><p class="monthly-note">من main في المستودع الرسمي فقط. تحفظ نسخة SQLite أولا، ثم يحدث البرنامج ويعاد تشغيله. أي تغيير قد يفقد بيانات يوقف التحديث ويحاول استعادة النسخة السابقة، مع تحذير واضح إن تعذرت الاستعادة.</p><div id="autoUpdateStatus" role="status"></div><button class="btn btn-secondary" onclick="loadAutoUpdateStatus()">تحديث الحالة</button><p class="monthly-note">التفعيل: AUTO_UPDATE_ENABLED=true في .env ثم التشغيل باستخدام npm run start:managed. للتعطيل اجعل القيمة false وأعد تشغيل المشغل. لا تشغل نسخة ثانية تكتب في قاعدة البيانات نفسها. النسخ اليومي اختياري: DAILY_BACKUP_ENABLED=true. يحفظ نسخة محلية موثقة كل 24 ساعة أثناء عمل المشغل، ولا يحذف النسخ القديمة أو يرفعها.</p></section>');
   loadAutoUpdateStatus();
 }
 
