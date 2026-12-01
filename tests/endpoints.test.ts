@@ -166,6 +166,7 @@ describe('Server & Endpoints test suite', () => {
     expect(payData.payment.status).toBe('paid');
     expect(payData.subscription.status).toBe('paid');
     expect(payData.receiptNumber).toBeDefined();
+    expect(payData.receipt).toMatchObject({ studentName: 'طالب اختبار معدل', method: 'INSTAPAY', amount:150 });
 
     // 5. Delete the student (blocked while payments exist)
     const delRes = await app.inject({
