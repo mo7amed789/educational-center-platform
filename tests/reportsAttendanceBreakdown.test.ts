@@ -41,6 +41,10 @@ describe('per-group attendance report', () => {
       { studentId: pupil, groupId: ownGroup }, { studentId: pupil, groupId: otherGroup }, { studentId: quietPupil, groupId: quietGroup },
       { studentId: foreignPupil, groupId: foreignGroup },
     ] });
+    await prisma.subscription.createMany({ data: [
+      { studentId: pupil, groupId: ownGroup, month: '2026-11', amount: 300, discount: 50, dueOn: '2026-11-10', status: 'paid' },
+      { studentId: pupil, groupId: ownGroup, month: '2026-10', amount: 100, discount: 0, dueOn: '2026-10-10', status: 'paid' },
+    ] });
     await prisma.attendance.createMany({ data: [
       { studentId: pupil, groupId: ownGroup, date: '2026-11-02', status: 'PRESENT' },
       { studentId: pupil, groupId: ownGroup, date: '2026-11-03', status: 'LATE' },
@@ -111,12 +115,40 @@ describe('per-group attendance report', () => {
     }
   });
 
+  it('scopes the subscription cards to the chosen month, not the current one', async () => {
+    const november = (await request('owner', '/api/center/reports/summary?month=2026-11')).json();
+    const october = (await request('owner', '/api/center/reports/summary?month=2026-10')).json();
+    expect(november.revenue).toEqual({ amount: 300, discount: 50 });
+    expect(october.revenue).toEqual({ amount: 100, discount: 0 });
+    expect(november.month).toBe('2026-11');
+    expect(october.month).toBe('2026-10');
+  });
+
   it('sends the chosen month to the server from the reports screen', () => {
     const html = readFileSync('center-admin-v2.html', 'utf8');
     const view = html.slice(html.indexOf('function reportsMonthQuery('), html.indexOf('/* 10. STAFF & RBAC'));
     expect(view).toContain("'/api/center/reports/attendance-by-group' + reportsMonthQuery()");
     expect(view).toContain("'/api/center/reports/summary' + reportsMonthQuery()");
-    expect(view).toContain('type="month"');
     expect(view).toContain('لا توجد سجلات');
+  });
+
+  it('offers the report months in Arabic instead of the browser month widget', () => {
+    const html = readFileSync('center-admin-v2.html', 'utf8');
+    const view = html.slice(html.indexOf('var ARABIC_MONTH_NAMES'), html.indexOf('/* 10. STAFF & RBAC'));
+    expect(view).not.toContain('type="month"');
+    expect(view).not.toContain('November');
+    expect(view).toContain('reportsMonthOptions(month)');
+    const page = new Function('safeText', 'localReportDate', view + '; return { label: arabicMonthLabel, options: reportsMonthOptions, number: reportNumber };')(
+      (value: unknown) => String(value ?? ''), () => '2026-12-01',
+    );
+    expect(page.label('2026-11')).toBe('نوفمبر 2026');
+    expect(page.label('2026-01')).toBe('يناير 2026');
+    expect(page.label('')).toBe('');
+    const options = page.options('2026-10');
+    expect(options).toContain('>أكتوبر 2026</option>');
+    expect(options).toContain('>ديسمبر 2026</option>');
+    expect(options).not.toMatch(/January|October|November/);
+    expect(options).toContain('value="2026-10" selected');
+    expect(page.number(12500)).toBe('١٢٬٥٠٠');
   });
 });
