@@ -61,6 +61,14 @@ describe('activity log paging, filters and scope', () => {
     expect(body.items[0].user).toEqual({ name: 'مالك النشاط', role: 'CENTER_OWNER' });
   });
 
+  it('narrows to one record so a pupil history can be shown', async () => {
+    const body = (await request('/api/center/audit-logs?entity=Student&entityId=910001')).json();
+    expect(body.total).toBe(2);
+    expect(body.items.every((row: { entity: string; entityId: string }) => row.entity === 'Student' && row.entityId === '910001')).toBe(true);
+    const none = (await request('/api/center/audit-logs?entity=Student&entityId=does-not-exist')).json();
+    expect(none.total).toBe(0); expect(none.items).toEqual([]);
+  });
+
   it('filters by center-local dates, not UTC dates', async () => {
     const december = (await request('/api/center/audit-logs?from=2026-12-01&to=2026-12-01')).json();
     expect(december.items.map((row: { action: string }) => row.action)).toEqual(['auth.login']);

@@ -380,6 +380,8 @@ export function buildApp() {
       page: z.coerce.number().int().min(1).max(100000).default(1),
       pageSize: z.coerce.number().int().min(1).max(200).default(50),
       action: z.string().trim().max(60).optional(),
+      entity: z.string().trim().max(40).optional(),
+      entityId: z.string().trim().max(60).optional(),
       from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     }).parse(request.query);
@@ -388,8 +390,10 @@ export function buildApp() {
     const to = query.to ? centerDayBounds(query.to) : null;
     if ((query.from && !from) || (query.to && !to)) return reply.code(400).send({ error: 'INVALID_DATE_RANGE' });
     if (from && to && from.start.getTime() > to.start.getTime()) return reply.code(400).send({ error: 'INVALID_DATE_RANGE' });
-    const where: { centerId: string; action?: { startsWith: string }; createdAt?: { gte?: Date; lte?: Date } } = { centerId: user.centerId };
+    const where: { centerId: string; action?: { startsWith: string }; entity?: string; entityId?: string; createdAt?: { gte?: Date; lte?: Date } } = { centerId: user.centerId };
     if (query.action) where.action = { startsWith: query.action };
+    if (query.entity) where.entity = query.entity;
+    if (query.entityId) where.entityId = query.entityId;
     if (from || to) { where.createdAt = {}; if (from) where.createdAt.gte = from.start; if (to) where.createdAt.lte = to.end; }
     const total = await prisma.auditLog.count({ where });
     const lastPage = Math.max(1, Math.ceil(total / pageSize));
