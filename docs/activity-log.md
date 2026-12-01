@@ -34,6 +34,10 @@ to that record (`entity=Student&entityId=<id>`). The page shows a chip naming th
 pupil and a button back to the whole log. The record filter survives date and
 action filters, and clearing returns to everything.
 
+Every row that names a record shows that record as a button (`طالب #1042`,
+`دفعة #8817`), so the same history is one click from the log itself, not only
+from the pupil card. Rows with no record stay plain text.
+
 ## Filters and paging
 
 - `من تاريخ` / `إلى تاريخ` and an action group (prefix such as `students.`).
