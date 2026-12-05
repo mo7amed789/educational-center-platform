@@ -1706,6 +1706,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .school-login-card .field label { color: #41433d; font-size: 11px; font-weight: 600; margin-bottom: 8px; }
 .school-login-card .field input { color: #202320; background: #f8f7f3; border: 1px solid #e8e5df; border-radius: 14px; min-height: 50px; padding: 12px 16px; font-size: 12px; }
 .school-login-card .field input:focus { border-color: #5c2ac6; box-shadow: 0 0 0 3px #5c2ac610; outline-color: #5c2ac6; }
+.school-login-card .password-field { position: relative; }
+.school-login-card .password-field input { width: 100%; padding-right: 52px; }
+.school-login-card .password-toggle { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: #5c2ac6; cursor: pointer; }
+.school-login-card .password-toggle:hover { background: #f1edfb; }
+.school-login-card .password-toggle svg { width: 18px; height: 18px; }
+.school-login-card .password-toggle[aria-pressed="true"] { background: #ece5fb; }
+.school-login-card .auth-status:focus { outline: 2px solid #5c2ac6; outline-offset: 3px; }
 .school-login-card #loginBtn { min-height: 52px; background: #c3ff3d; color: #202320; box-shadow: none; border: 0; border-radius: 40px; justify-content: space-between; padding: 13px 21px; font-size: 12px; margin-top: 3px; }
 .school-login-card #loginBtn span { background: #202320; color: #c3ff3d; width: 25px; height: 25px; display: grid; place-items: center; border-radius: 50%; font-size: 16px; }
 .school-login-card .auth-status { color: #b62e40; font-size: 11px; }
@@ -2011,11 +2018,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
         <h2>يوم تعليمي جديد<br>يبدأ من هنا.</h2>
         <p>سجّل الدخول للوصول إلى مساحتك في السنتر.</p>
         <form class="auth-form" id="authForm" onsubmit="return handleLogin(event)">
-          <div class="field"><label for="loginEmail">البريد الإلكتروني</label><input id="loginEmail" name="email" type="email" required placeholder="name@example.com" autocomplete="username" dir="ltr"></div>
-          <div class="field"><label for="loginPassword">كلمة المرور</label><input id="loginPassword" name="password" type="password" required placeholder="••••••••" autocomplete="current-password" dir="ltr"></div>
+          <div class="field"><label for="loginEmail">البريد الإلكتروني</label><input id="loginEmail" name="email" type="email" required placeholder="name@example.com" autocomplete="username" dir="ltr" autofocus></div>
+          <div class="field"><label for="loginPassword">كلمة المرور</label><div class="password-field"><input id="loginPassword" name="password" type="password" required placeholder="••••••••" autocomplete="current-password" dir="ltr"><button type="button" class="password-toggle" id="passwordToggle" onclick="togglePasswordVisibility()" aria-label="إظهار كلمة المرور" aria-pressed="false" aria-controls="loginPassword"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
           <div class="field" id="mfaField" style="display:none"><label for="loginMfa">رمز التحقق المؤقت (MFA)</label><input id="loginMfa" name="mfaCode" type="text" pattern="[0-9]{6}" maxlength="6" placeholder="000000" autocomplete="one-time-code" dir="ltr"></div>
           <button class="btn btn-block" id="loginBtn" type="submit">الدخول إلى مساحتك <span aria-hidden="true">↗</span></button>
-          <p class="auth-status" id="authStatus" role="status" aria-live="polite"></p>
+          <p class="auth-status" id="authStatus" role="status" aria-live="polite" tabindex="-1"></p>
         </form>
         <div class="school-demo-divider"><span>تعرّف على المنصة</span></div>
         <div class="quick-accounts-title">حسابات تجريبية لاستكشاف الأدوار</div>
@@ -2380,6 +2387,18 @@ function playAudioChime(isSuccess) {
 /* ==========================================================================
    AUTHENTICATION & SESSION
    ========================================================================== */
+function togglePasswordVisibility() {
+  var input = document.getElementById('loginPassword');
+  var btn = document.getElementById('passwordToggle');
+  if (!input || !btn) return;
+  var show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+  btn.setAttribute('aria-label', show ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور');
+  input.focus();
+  try { input.setSelectionRange(input.value.length, input.value.length); } catch (e) {}
+}
+
 function fillQuickLogin(email, pass) {
   document.getElementById('loginEmail').value = email;
   document.getElementById('loginPassword').value = pass;
@@ -2406,6 +2425,10 @@ function handleLogin(e) {
   .then(function(res) {
     STATE.currentUser = res.user;
     form.password.value = ''; if (form.mfaCode) form.mfaCode.value = '';
+    document.getElementById('loginPassword').type = 'password';
+    var pwdToggle = document.getElementById('passwordToggle');
+    if (pwdToggle) { pwdToggle.setAttribute('aria-pressed', 'false'); pwdToggle.setAttribute('aria-label', 'إظهار كلمة المرور'); }
+    try { localStorage.setItem('edu_last_email', email); } catch (e) {}
     statusEl.textContent = 'تم تسجيل الدخول بنجاح! مرحباً ' + res.user.name;
     statusEl.className = 'auth-status auth-success';
     initSession(res.user);
@@ -2418,6 +2441,7 @@ function handleLogin(e) {
     } else {
       statusEl.textContent = err.message || 'بيانات الدخول غير صحيحة';
     }
+    statusEl.focus();
   })
   .finally(function() {
     btn.disabled = false;
@@ -2733,7 +2757,7 @@ var ACTIVITY = { from: '', to: '', action: '', entity: '', entityId: '', entityL
 var ACTIVITY_ROLES = ROLE_LABELS;
 var ACTIVITY_ACTION_GROUPS = [
   ['', 'كل الإجراءات'], ['auth.', 'الدخول والحساب'], ['students.', 'الطلاب'], ['teachers.', 'المدرسون'],
-  ['groups.', 'المجموعات'], ['classrooms.', 'القاعات'], ['sessions.', 'الحصص'], ['attendance.', 'الحضور'],
+  ['groups.', 'المجموعات'], ['courses.', 'المقررات'], ['classrooms.', 'القاعات'], ['sessions.', 'الحصص'], ['attendance.', 'الحضور'],
   ['subscription.', 'الاشتراكات'], ['finance.', 'المالية والمدفوعات'], ['exams.', 'الامتحانات'],
   ['grades.', 'الدرجات'], ['excel.', 'ملفات Excel'], ['legacy.', 'الاستيراد القديم']
 ];
@@ -2744,8 +2768,8 @@ var ACTIVITY_LABELS = {
   'students.create': 'إضافة طالب', 'students.update': 'تعديل بيانات طالب', 'students.delete': 'حذف طالب',
   'teachers.create': 'إضافة مدرس', 'teachers.update': 'تعديل بيانات مدرس', 'teachers.delete': 'حذف مدرس',
   'groups.create': 'إضافة مجموعة', 'groups.update': 'تعديل مجموعة', 'groups.delete': 'حذف مجموعة',
-  'classrooms.create': 'إضافة قاعة', 'sessions.update': 'تعديل حصة',
-  'attendance.record': 'تسجيل حضور', 'attendance.scan': 'حضور من كشك المسح', 'subscription.record': 'تسجيل اشتراك',
+  'courses.create': 'إضافة مقرر', 'classrooms.create': 'إضافة قاعة', 'sessions.update': 'تعديل حصة', 'attendance.session.record': 'حضور حصة',
+  'attendance.record': 'تسجيل حضور', 'attendance.scan': 'حضور من كشك المسح', 'attendance.selected_record': 'تسجيل حضور لطلاب محددين', 'attendance.selected_scan': 'حضور محدد من كشك المسح', 'subscription.record': 'تسجيل اشتراك',
   'exams.create': 'إنشاء امتحان', 'exams.result': 'تسجيل نتيجة', 'exams.late_result': 'تسجيل نتيجة متأخرة',
   'exams.publish': 'نشر النتائج', 'exams.correct_result': 'تصحيح نتيجة', 'grades.record': 'تسجيل درجة'
 };
@@ -2763,7 +2787,7 @@ function activityTime(value) {
 }
 /* Known metadata keys and values get Arabic words. Anything unknown keeps its
    own name, so the log never invents a meaning it does not have. */
-var ACTIVITY_META_LABELS = { filename: 'الملف', subscriptions: 'الاشتراكات', summary: 'الملخص', teachers: 'المدرسون', groups: 'المجموعات', students: 'الطلاب', attendance: 'الحضور', month: 'الشهر', count: 'العدد', totalAmount: 'الإجمالي', status: 'الحالة', studentId: 'الطالب', groupId: 'المجموعة', branchId: 'الفرع', groupIds: 'المجموعات', amount: 'المبلغ', method: 'طريقة الدفع', role: 'الدور', examId: 'الامتحان', score: 'الدرجة', maxScore: 'الدرجة العظمى', discount: 'الخصم' };
+var ACTIVITY_META_LABELS = { filename: 'الملف', subscriptions: 'الاشتراكات', summary: 'الملخص', teachers: 'المدرسون', groups: 'المجموعات', students: 'الطلاب', attendance: 'الحضور', month: 'الشهر', count: 'العدد', totalAmount: 'الإجمالي', status: 'الحالة', studentId: 'الطالب', groupId: 'المجموعة', branchId: 'الفرع', groupIds: 'المجموعات', amount: 'المبلغ', method: 'طريقة الدفع', role: 'الدور', examId: 'الامتحان', score: 'الدرجة', maxScore: 'الدرجة العظمى', discount: 'الخصم', reason: 'السبب', kind: 'النوع', name: 'الاسم', subject: 'المادة', grade: 'الصف', revision: 'رقم المراجعة' };
 var ACTIVITY_META_VALUES = { PRESENT: 'حاضر', ABSENT: 'غائب', LATE: 'متأخر', EXCUSED: 'بعذر', CASH: 'نقدي', CARD: 'بطاقة', TRANSFER: 'تحويل', PAID: 'مدفوع', UNPAID: 'غير مدفوع' };
 function activityMetaValue(value) {
   var text = String(value);
@@ -4452,7 +4476,7 @@ function learnerAttendanceAlertsHtml(state) {
   var records = state.report && state.report.attendance ? state.report.attendance.records : [];
   var alerts = records.filter(function(row) { return row.date <= state.date && (row.status === 'ABSENT' || row.status === 'LATE'); }).slice().sort(function(a,b) { return b.date.localeCompare(a.date) || a.groupId - b.groupId; });
   var absent = alerts.filter(function(row) { return row.status === 'ABSENT'; }).length;
-  var html = '<section class="panel learning-attendance-alerts" aria-label="تنبيهات الحضور"><div class="view-title-group"><h2 class="panel-title">تنبيهات الحضور والتأخير</h2><p class="monthly-note">من سجلات شهر '+safeText(state.month)+' حتى '+safeText(state.date)+'. تتحدث عند فتح المتابعة أو تحديثها. ليست رسائل WhatsApp أو SMS، وعدم التسجيل لا يعني الغياب.</p></div>';
+  var html = '<section class="panel learning-attendance-alerts" aria-label="تنبيهات الحضور"><div class="view-title-group"><h2 class="panel-title">تنبيهات الحضور والتأخير</h2><p class="monthly-note">من بداية شهر '+safeText(arabicMonthLabel(state.month))+' حتى '+safeText(state.date)+'. تتحدث عند فتح المتابعة أو تحديثها. ليست رسائل WhatsApp أو SMS، وعدم التسجيل لا يعني الغياب.</p></div>';
   if (!alerts.length) return html+'<p class="monthly-empty">لا يوجد غياب أو تأخير مسجل في الفترة المختارة.</p></section>';
   html += '<div class="learning-alert-summary"><span class="badge badge-danger">'+absent+' غياب مسجل</span><span class="badge badge-warning">'+(alerts.length-absent)+' تأخير</span></div><div class="learning-day-grid">';
   html += alerts.slice(0,6).map(function(row) { return '<article class="learning-day-card"><p>'+attendanceStatusBadge(row.status,row.status==='ABSENT'?'غياب مسجل':'تأخير مسجل')+'</p><h3>'+safeText(row.subject)+'</h3><p>'+safeText(row.group)+'</p><time>'+safeText(row.date)+'</time></article>'; }).join('');
@@ -5760,6 +5784,11 @@ var AppleVideoEngine = (function() {
 window.addEventListener('DOMContentLoaded', function() {
   initTheme();
   AppleVideoEngine.init();
+  var emailInput = document.getElementById('loginEmail');
+  try {
+    var lastEmail = localStorage.getItem('edu_last_email');
+    if (lastEmail && emailInput && !emailInput.value) emailInput.value = lastEmail;
+  } catch (e) {}
   checkExistingSession();
 });
 </script>

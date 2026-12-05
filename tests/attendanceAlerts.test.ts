@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 const html=readFileSync('center-admin-v2.html','utf8');
 function render(records:any[],date='2026-11-22') {
  const ctx:any={safeText:(s:string)=>s.replace(/[<>]/g,''),attendanceStatusBadge:(_:string,label:string)=>label};vm.createContext(ctx);
+ vm.runInContext(html.slice(html.indexOf('var ARABIC_MONTH_NAMES'),html.indexOf('function arabicNumber')),ctx);
  vm.runInContext(html.slice(html.indexOf('function learnerAttendanceAlertsHtml'),html.indexOf('function learningTodayHtml')),ctx);
  return ctx.learnerAttendanceAlertsHtml({month:'2026-11',date,report:{attendance:{records}}});
 }

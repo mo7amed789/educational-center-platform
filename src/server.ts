@@ -875,8 +875,12 @@ export function buildApp() {
     const user = await requireUser(request, reply); if (!user) return;
     if (!user.centerId || !(await authorize(user.id, 'academic.manage_courses', { centerId: user.centerId }))) return reply.code(403).send({ error: 'FORBIDDEN' });
     const input = z.object({ name: z.string().trim().min(2).max(120), subject: z.string().trim().min(2).max(100), grade: z.string().trim().min(2).max(100) }).parse(request.body);
-    const course = await prisma.course.create({
-      data: { centerId: user.centerId, name: input.name, subject: input.subject, grade: input.grade, active: true },
+    const course = await prisma.$transaction(async (tx) => {
+      const course = await tx.course.create({
+        data: { centerId: user.centerId!, name: input.name, subject: input.subject, grade: input.grade, active: true },
+      });
+      await tx.auditLog.create({ data: { centerId: user.centerId!, userId: user.id, action: 'courses.create', entity: 'Course', entityId: course.id, metadata: JSON.stringify({ name: course.name, subject: course.subject, grade: course.grade }) } });
+      return course;
     });
     return { course };
   });
