@@ -91,6 +91,14 @@ export function buildApp() {
     return reply.header('Cache-Control', 'no-cache').type('text/css; charset=utf-8').send(css);
   });
 
+  // IBM Plex Sans Arabic is embedded in this stylesheet as data URIs
+  // (see assets/fonts/OFL.txt), so no font files or external requests
+  // are needed and Arabic renders identically offline.
+  app.get('/assets/fonts.css', async (_request, reply) => {
+    const css = await readFile(path.join(process.cwd(), 'assets/fonts.css'), 'utf8');
+    return reply.header('Cache-Control', 'no-cache').type('text/css; charset=utf-8').send(css);
+  });
+
   app.get('/assets/teacher-attendance.js', async (_request, reply) => {
     const script = await readFile(path.join(process.cwd(), 'assets/teacher-attendance.js'), 'utf8');
     return reply.header('Cache-Control', 'no-cache').type('application/javascript; charset=utf-8').send(script);

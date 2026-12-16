@@ -1,7 +1,9 @@
 # Dark theme
 
-Dark mode takes its graphite surfaces and blue action accents from the TalimSAT case study supplied for visual inspiration:
+Dark mode originally took its graphite surfaces and blue action accents from the TalimSAT case study supplied for visual inspiration:
 https://www.behance.net/gallery/258099183/TalimSAT-Digital-SAT-Prep-Platform-UXUI-Case-Study
+
+It has since been refined together with the light theme (see `platform-colors.md`): deep navy-charcoal surfaces (`#10131c` base), indigo action fills (`#5b4bc4`) with light-lavender text accents, a teal secondary accent, and self-hosted IBM Plex Sans Arabic instead of the old Google Fonts link.
 
 No images, logos, illustrations or other assets were copied. The existing platform illustration remains its own asset.
 

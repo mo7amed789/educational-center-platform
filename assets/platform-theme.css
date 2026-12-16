@@ -1,43 +1,45 @@
-/* Platform color system. Shared components use the same accents in both themes.
-   Status colors remain semantic: green present, red absent, amber late, blue excused. */
+/* Platform color and type system. Deep indigo primary with a teal secondary
+   accent on warm neutrals (light) and deep navy-charcoal (dark). Shared
+   components use the same accents in both themes.
+   Status colors remain semantic: green present, red absent, amber late, blue excused.
+   Arabic type is IBM Plex Sans Arabic, self-hosted via assets/fonts.css. */
 [data-theme="light"] {
   color-scheme: light;
-  --bg-base: #f5f3fc; --bg-surface: #ffffff; --bg-surface-elevated: #f2f0f8;
-  --bg-surface-hover: #e9e6f4; --bg-glass: #f5f3fc; --bg-glass-subtle: #f2f0f8;
-  --border: #ded9ed; --border-hover: #a294c8; --border-focus: #5c2ac6;
-  --pr: #5c2ac6; --pr-hover: #47209d; --pr-subtle: #ece5fb; --pr-glow: #5c2ac61a;
-  --action: #5c2ac6; --action-hover: #47209d; --on-pr: #ffffff;
-  --tx: #252137; --tx-muted: #544e66; --tx-dim: #655e76;
-  --ok: #146348; --ok-glow: #e0f3e9; --er: #a82649; --er-glow: #fce5ec;
-  --wn: #80500b; --wn-glow: #fff1cf; --info: #2456a0; --info-glow: #e6efff;
-  --accent-purple: #6332bd; --accent-purple-soft: #eee5fc;
-  --accent-teal: #146348; --accent-teal-soft: #e0f3e9;
-  --accent-blue: #2456a0; --accent-blue-soft: #e6efff;
-  --accent-amber: #80500b; --accent-amber-soft: #fff1cf;
-  --hero-start: #5c2ac6; --hero-end: #174a9b;
-  --shadow-sm: 0 3px 10px #3d246809; --shadow-md: 0 10px 28px #3d246815;
-  --shadow-lg: 0 22px 54px #3d24681c; --shadow-glow: 0 5px 18px #5c2ac624;
+  --bg-base: #f7f4ee; --bg-surface: #fffdf9; --bg-surface-elevated: #f1ece1;
+  --bg-surface-hover: #e9e1d2; --bg-glass: #f7f4ee; --bg-glass-subtle: #f1ece1;
+  --border: #e0d6c4; --border-hover: #9a8a6d; --border-focus: #4c2fa3;
+  --pr: #4c2fa3; --pr-hover: #3a2380; --pr-subtle: #eae4fa; --pr-glow: #4c2fa31a;
+  --action: #4c2fa3; --action-hover: #3a2380; --on-pr: #ffffff;
+  --tx: #262130; --tx-muted: #4e4759; --tx-dim: #5a5266;
+  --ok: #0f5f43; --ok-glow: #dff0e6; --er: #a11c3f; --er-glow: #fbe6ec;
+  --wn: #7a4807; --wn-glow: #f6e9d0; --info: #1d4f9c; --info-glow: #e1ebfb;
+  --accent-purple: #4c2fa3; --accent-purple-soft: #eae4fa;
+  --accent-teal: #0a5c52; --accent-teal-soft: #dcf0ea;
+  --accent-blue: #1d4f9c; --accent-blue-soft: #e1ebfb;
+  --accent-amber: #7a4807; --accent-amber-soft: #f6e9d0;
+  --hero-start: #3b2a8f; --hero-end: #0e5a60;
+  --shadow-sm: 0 3px 10px #4a3a1e0d; --shadow-md: 0 10px 28px #4a3a1e17;
+  --shadow-lg: 0 22px 54px #4a3a1e21; --shadow-glow: 0 5px 18px #4c2fa32b;
 }
 [data-theme="dark"] {
   color-scheme: dark;
-  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'SF Arabic', 'Inter', 'IBM Plex Sans Arabic', 'Segoe UI', system-ui, sans-serif;
-  --bg-base: #17171e; --bg-surface: #25252f; --bg-surface-elevated: #30303b;
-  --bg-surface-hover: #393946; --bg-glass: #17171e; --bg-glass-subtle: #30303b;
-  --border: #454553; --border-hover: #85819b; --border-focus: #b7caff;
-  --pr: #b7caff; --pr-hover: #d0dcff; --pr-subtle: #29385c; --pr-glow: #719fff26;
-  --action: #205cdf; --action-hover: #194fca; --on-pr: #ffffff;
-  --tx: #f5f3fc; --tx-muted: #cec9dd; --tx-dim: #b9b3ca;
-  --ok: #8ae4b5; --ok-glow: #1b3d32; --er: #ffb0c3; --er-glow: #482733;
-  --wn: #f9d381; --wn-glow: #44391f; --info: #b1ceff; --info-glow: #253957;
-  --accent-purple: #d4b9ff; --accent-purple-soft: #382b50;
-  --accent-teal: #8ae4b5; --accent-teal-soft: #1b3d32;
-  --accent-blue: #b1ceff; --accent-blue-soft: #253957;
-  --accent-amber: #f9d381; --accent-amber-soft: #44391f;
-  --hero-start: #352568; --hero-end: #173d7b;
-  --shadow-sm: 0 3px 10px #0000001a; --shadow-md: 0 10px 28px #00000030;
-  --shadow-lg: 0 22px 54px #00000040; --shadow-glow: 0 5px 18px #205cdf33;
+  --bg-base: #10131c; --bg-surface: #191e2b; --bg-surface-elevated: #212839;
+  --bg-surface-hover: #2a3247; --bg-glass: #10131c; --bg-glass-subtle: #212839;
+  --border: #39435c; --border-hover: #8b96b5; --border-focus: #c9bcf8;
+  --pr: #c9bcf8; --pr-hover: #ddd2ff; --pr-subtle: #2c2750; --pr-glow: #8f7ff026;
+  --action: #5b4bc4; --action-hover: #4c3db0; --on-pr: #ffffff;
+  --tx: #f5f2ec; --tx-muted: #d3cddd; --tx-dim: #beb7cb;
+  --ok: #7fe0b2; --ok-glow: #17382c; --er: #ffb3c2; --er-glow: #47222e;
+  --wn: #f5cf7d; --wn-glow: #42351c; --info: #a9c8ff; --info-glow: #22365c;
+  --accent-purple: #cdbcf7; --accent-purple-soft: #2e2752;
+  --accent-teal: #6fd3c5; --accent-teal-soft: #173a38;
+  --accent-blue: #a9c8ff; --accent-blue-soft: #22365c;
+  --accent-amber: #f5cf7d; --accent-amber-soft: #42351c;
+  --hero-start: #2e2470; --hero-end: #0b4a52;
+  --shadow-sm: 0 3px 10px #00000026; --shadow-md: 0 10px 28px #00000038;
+  --shadow-lg: 0 22px 54px #0000004d; --shadow-glow: 0 5px 18px #5b4bc43d;
 }
-[data-theme] body { line-height: 1.65; }
+[data-theme] body { line-height: 1.7; }
 [data-theme] .sidebar { background: var(--bg-surface); }
 [data-theme] .topbar { border-bottom: 1px solid var(--border); }
 [data-theme] .brand-logo, [data-theme] .school-logo {
@@ -47,7 +49,7 @@
 [data-theme] .nav-item:not(.active):hover { background: var(--pr-subtle); color: var(--pr); }
 [data-theme] .nav-item.active {
   background: var(--action); color: #ffffff; box-shadow: var(--shadow-glow);
-  border-inline-start: 3px solid #c3ff3d;
+  border-inline-start: 3px solid #6fd3c5;
 }
 [data-theme] .nav-item svg { flex-shrink: 0; }
 [data-theme] .panel { border-radius: 18px; box-shadow: var(--shadow-sm); }
@@ -57,12 +59,12 @@
   background: linear-gradient(115deg,var(--hero-start),var(--hero-end));
   color: #ffffff; border: 1px solid #ffffff24; border-radius: 24px; box-shadow: var(--shadow-md);
 }
-[data-theme] .school-dashboard-header .btn:focus-visible { outline-color: #d5f58d; }
-[data-theme] .school-dashboard-header::before { color: #c3ff3d20; }
-[data-theme] .school-dashboard-header p { color: #eee9ff; }
-[data-theme] .school-dashboard-eyebrow { color: #ddf5a9; }
-[data-theme] .school-dashboard-header .btn:not(.btn-secondary):not(.btn-success):not(.btn-danger) { background: #d5f58d; color: #273515; box-shadow: none; }
-[data-theme] .school-dashboard-header .btn:not(.btn-secondary):not(.btn-success):not(.btn-danger):hover { background: #e2ffac; }
+[data-theme] .school-dashboard-header .btn:focus-visible { outline-color: #9fe3d4; }
+[data-theme] .school-dashboard-header::before { color: #6fd3c51f; }
+[data-theme] .school-dashboard-header p { color: #ece7ff; }
+[data-theme] .school-dashboard-eyebrow { color: #9fe3d4; }
+[data-theme] .school-dashboard-header .btn:not(.btn-secondary):not(.btn-success):not(.btn-danger) { background: #c9ecdf; color: #0e3a34; box-shadow: none; }
+[data-theme] .school-dashboard-header .btn:not(.btn-secondary):not(.btn-success):not(.btn-danger):hover { background: #dcf5ea; }
 [data-theme] .school-dashboard-header .btn-secondary { background: #ffffff14; color: #ffffff; border-color: #ffffff70; }
 [data-theme] .school-dashboard-header .btn-secondary:hover { background: #ffffff26; }
 [data-theme] .kpi-card {
@@ -98,10 +100,10 @@
 [data-theme] .btn:not(.btn-secondary):not(.btn-success):not(.btn-danger):hover { background: var(--action-hover); }
 [data-theme] .btn-secondary { background: var(--pr-subtle); color: var(--pr); border-color: var(--border-hover); }
 [data-theme] .btn-secondary:hover { background: var(--bg-surface-hover); border-color: var(--pr); }
-[data-theme] .btn-success { background: #087f5b; color: #ffffff; }
-[data-theme] .btn-success:hover { background: #066447; }
-[data-theme] .btn-danger { background: #be3455; color: #ffffff; }
-[data-theme] .btn-danger:hover { background: #a42b48; }
+[data-theme] .btn-success { background: #0b6e4f; color: #ffffff; }
+[data-theme] .btn-success:hover { background: #085c42; }
+[data-theme] .btn-danger { background: #b02a4a; color: #ffffff; }
+[data-theme] .btn-danger:hover { background: #96223e; }
 [data-theme] .btn:disabled { box-shadow: none; transform: none; cursor: not-allowed; }
 [data-theme] .badge { border-radius: 9px; }
 [data-theme] .badge-success { border-color: var(--ok); }
@@ -120,9 +122,9 @@
 [data-theme] .school-nav-note span { color: var(--pr); }
 [data-theme] .school-nav-login { background: var(--pr-subtle); color: var(--pr); border: 1px solid var(--border); }
 [data-theme] .school-hero { background: linear-gradient(150deg,var(--hero-start),var(--hero-end)); border: 1px solid #ffffff24; box-shadow: var(--shadow-md); }
-[data-theme] .school-kicker, [data-theme] .school-hero > p, [data-theme] .school-hero-foot { color: #eee9ff; }
-[data-theme] .school-kicker > span { color: #d5f58d; }
-[data-theme] .school-circled::after { border-color: #d5f58d; }
+[data-theme] .school-kicker, [data-theme] .school-hero > p, [data-theme] .school-hero-foot { color: #ece7ff; }
+[data-theme] .school-kicker > span { color: #9fe3d4; }
+[data-theme] .school-circled::after { border-color: #9fe3d4; }
 [data-theme] .school-art { filter: none; }
 [data-theme] .school-login-wrap { background: var(--bg-surface); border: 1px solid var(--border); box-shadow: var(--shadow-sm); }
 [data-theme] .school-login-card { color: var(--tx); }
@@ -142,6 +144,43 @@
 [data-theme] .school-login-card .quick-acc-btn .title { color: var(--tx); }
 [data-theme] .school-login-card .quick-acc-btn .sub { color: var(--tx-muted); }
 [data-theme] .school-role-symbol { background: var(--pr-subtle); color: var(--pr); }
+/* Arabic typography: joined letters must never be letter-spaced, and small
+   UI text is raised to a comfortable reading size. */
+[data-theme] h1, [data-theme] h2, [data-theme] h3, [data-theme] h4,
+[data-theme] .panel-title, [data-theme] .school-hero h1, [data-theme] .school-login-card h2,
+[data-theme] .school-wordmark, [data-theme] .brand-name, [data-theme] .kpi-value,
+[data-theme] .collection-eyebrow, [data-theme] .school-dashboard-eyebrow,
+[data-theme] .school-form-eyebrow, [data-theme] .badge, [data-theme] .nav-item {
+  letter-spacing: normal;
+}
+[data-theme] h1, [data-theme] h2, [data-theme] h3 { line-height: 1.45; }
+[data-theme] .panel-title { font-size: 16px; }
+[data-theme] .nav-item { font-size: 13.5px; font-weight: 500; }
+[data-theme] .btn { font-size: 13.5px; font-weight: 600; }
+[data-theme] .field label { font-size: 13px; font-weight: 600; }
+[data-theme] .field input, [data-theme] .field select, [data-theme] .field textarea { font-size: 15px; }
+[data-theme] .data-table { font-size: 13.5px; font-variant-numeric: tabular-nums; }
+[data-theme] .badge { font-size: 12px; font-weight: 600; }
+[data-theme] .kpi-value, [data-theme] .monthly-stat strong,
+[data-theme] .collection-actions-grid strong { font-variant-numeric: tabular-nums; }
+[data-theme] .school-login-card > p { font-size: 13.5px; }
+[data-theme] .school-login-card .field label { font-size: 13px; }
+[data-theme] .school-login-card .field input { font-size: 15px; }
+[data-theme] .school-login-card #loginBtn { font-size: 14.5px; font-weight: 700; }
+[data-theme] .school-login-card .quick-acc-btn .title { font-size: 12.5px; font-weight: 600; }
+[data-theme] .school-login-card .quick-acc-btn .sub { font-size: 11.5px; }
+[data-theme] .school-login-card .school-demo-divider,
+[data-theme] .school-login-card .quick-accounts-title,
+[data-theme] .school-login-card .school-login-note { font-size: 12px; }
+[data-theme] .school-wordmark-sub { font-size: 11.5px; }
+[data-theme] .school-hero-tags span { font-size: 11.5px; }
+[data-theme] .school-sticker { font-size: 12.5px; }
+[data-theme] .school-hero-foot { font-size: 12.5px; }
+/* Soften the landing illustration accents from lime to mint/teal. */
+[data-theme] .school-lime-disc { background: #a9ddcb; }
+[data-theme] .school-spark { color: #9fe3d4; }
+[data-theme] .school-sticker b { background: #a9ddcb; color: #0e3a34; }
+[data-theme] .school-login-card #loginBtn span { background: #ffffff26; color: #ffffff; }
 @media (prefers-reduced-motion: reduce) {
   [data-theme] *, [data-theme] *::before, [data-theme] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   [data-theme] .kpi-card:hover, [data-theme] .badge:hover, [data-theme] .btn:hover, [data-theme] .kpi-card:hover .kpi-icon { transform: none; }

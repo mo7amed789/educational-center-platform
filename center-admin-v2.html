@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f3f0e9">
+<meta name="theme-color" content="#f7f4ee">
 <title>منصة السنتر التعليمية الذكية | Educational Center Platform</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="preload" href="/assets/fonts/ibm-plex-sans-arabic-arabic-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/ibm-plex-sans-arabic-arabic-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/fonts.css">
 <style>
 /* ==========================================================================
    APPLE & FINTECH DESIGN SYSTEM (DARK / LIGHT THEMES)
    ========================================================================== */
 :root {
-  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'SF Arabic', 'Inter', 'IBM Plex Sans Arabic', 'Segoe UI', system-ui, sans-serif;
-  --font-num: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Inter', system-ui, sans-serif;
+  --font-sans: 'IBM Plex Sans Arabic', 'Segoe UI', system-ui, -apple-system, 'SF Arabic', sans-serif;
+  --font-num: 'IBM Plex Sans Arabic', 'Segoe UI', system-ui, -apple-system, sans-serif;
   
   --radius-xs: 6px;
   --radius-sm: 10px;
@@ -1626,7 +1626,7 @@ body.connection-banner-open .topbar { top: var(--connection-banner-h, 0px); }
 /* Learning studio: original styling inspired by the linked school reference. */
 :root {
   --school-purple: #5c2ac6; --school-lime: #c3ff3d; --school-cream: #f3f0e9;
-  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'SF Arabic', 'Inter', 'IBM Plex Sans Arabic', 'Segoe UI', system-ui, sans-serif;
+  --font-sans: 'IBM Plex Sans Arabic', 'Segoe UI', system-ui, -apple-system, 'SF Arabic', sans-serif;
   --radius-sm: 14px; --radius-md: 20px; --radius-lg: 26px; --radius-xl: 32px;
 }
 [data-theme="light"] {
@@ -2005,7 +2005,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
       <div class="school-hero-tags"><span>إدارة الطلاب</span><span>الحضور والحصص</span><span>المعلّم ووليّ الأمر</span></div>
       <div class="school-art" aria-hidden="true">
         <div class="school-orbit"></div><div class="school-lime-disc"></div>
-        <div class="school-book"><svg viewBox="0 0 180 150" fill="none"><path d="M90 29C67 13 35 13 13 23v101c25-10 51-7 77 9 26-16 52-19 77-9V23c-22-10-54-10-77 6Z" fill="#F3F0E9" stroke="#30205C" stroke-width="5"/><path d="M90 30v103M32 45c13-2 25 0 37 5M32 62c13-2 25 0 37 5M111 50c12-5 24-7 37-5M111 67c12-5 24-7 37-5" stroke="#5C2AC6" stroke-width="5" stroke-linecap="round"/><path d="m39 94 11 10 21-23" stroke="#5C2AC6" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="131" cy="98" r="16" fill="#C3FF3D"/></svg></div>
+        <div class="school-book"><svg viewBox="0 0 180 150" fill="none"><path d="M90 29C67 13 35 13 13 23v101c25-10 51-7 77 9 26-16 52-19 77-9V23c-22-10-54-10-77 6Z" fill="#F3F0E9" stroke="#30205C" stroke-width="5"/><path d="M90 30v103M32 45c13-2 25 0 37 5M32 62c13-2 25 0 37 5M111 50c12-5 24-7 37-5M111 67c12-5 24-7 37-5" stroke="#4C2FA3" stroke-width="5" stroke-linecap="round"/><path d="m39 94 11 10 21-23" stroke="#4C2FA3" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="131" cy="98" r="16" fill="#A9DDCB"/></svg></div>
         <span class="school-sticker school-sticker-one">أفكار تكبر <b>↗</b></span>
         <span class="school-sticker school-sticker-two"><b>✓</b> كل خطوة، إنجاز</span>
         <span class="school-spark">✳</span>
@@ -5503,7 +5503,7 @@ var AppleVideoEngine = (function() {
     c.stroke();
 
     c.fillStyle = '#fff';
-    c.font = 'bold ' + (14 * dpr) + 'px -apple-system, Cairo';
+    c.font = 'bold ' + (14 * dpr) + 'px "IBM Plex Sans Arabic", sans-serif';
     c.textAlign = 'right';
     c.fillText('الجدول الدراسي اللحظي • المحاضرات الجارية الآن', schedX + schedW - 16 * dpr, startY + 28 * dpr);
 
@@ -5522,12 +5522,12 @@ var AppleVideoEngine = (function() {
     c.stroke();
 
     c.fillStyle = color;
-    c.font = 'bold ' + (15 * dpr) + 'px Inter, -apple-system';
+    c.font = 'bold ' + (15 * dpr) + 'px "IBM Plex Sans Arabic", sans-serif';
     c.textAlign = 'right';
     c.fillText(val, x + w - 12 * dpr, y + 24 * dpr);
 
     c.fillStyle = '#94a3b8';
-    c.font = (11 * dpr) + 'px -apple-system, Cairo';
+    c.font = (11 * dpr) + 'px "IBM Plex Sans Arabic", sans-serif';
     c.fillText(label, x + w - 12 * dpr, y + 44 * dpr);
   }
 
@@ -5546,16 +5546,16 @@ var AppleVideoEngine = (function() {
     c.fill();
 
     c.fillStyle = '#fff';
-    c.font = 'bold ' + (12 * dpr) + 'px -apple-system, Cairo';
+    c.font = 'bold ' + (12 * dpr) + 'px "IBM Plex Sans Arabic", sans-serif';
     c.textAlign = 'right';
     c.fillText(title, x + w - 14 * dpr, y + 22 * dpr);
 
     c.fillStyle = '#94a3b8';
-    c.font = (11 * dpr) + 'px -apple-system, Cairo';
+    c.font = (11 * dpr) + 'px "IBM Plex Sans Arabic", sans-serif';
     c.fillText(room + ' • ' + time, x + w - 14 * dpr, y + 38 * dpr);
 
     c.fillStyle = color;
-    c.font = '600 ' + (10 * dpr) + 'px -apple-system, Cairo';
+    c.font = '600 ' + (10 * dpr) + 'px "IBM Plex Sans Arabic", sans-serif';
     c.textAlign = 'left';
     c.fillText(status, x + 28 * dpr, y + 27 * dpr);
   }
@@ -5587,7 +5587,7 @@ var AppleVideoEngine = (function() {
     roundRect(c, -80 * dpr, -12 * dpr, 160 * dpr, 24 * dpr, 12 * dpr);
     c.fill();
     c.fillStyle = '#022c22';
-    c.font = 'bold ' + (11 * dpr) + 'px Inter';
+    c.font = 'bold ' + (11 * dpr) + 'px "IBM Plex Sans Arabic", sans-serif';
     c.textAlign = 'center';
     c.fillText('KIOSK LASER SCAN ACTIVE', 0, 4 * dpr);
     c.restore();
@@ -5633,24 +5633,24 @@ var AppleVideoEngine = (function() {
     c.stroke();
 
     c.fillStyle = '#fff';
-    c.font = 'bold ' + (13 * dpr) + 'px -apple-system, Cairo';
+    c.font = 'bold ' + (13 * dpr) + 'px "IBM Plex Sans Arabic", sans-serif';
     c.textAlign = 'right';
     c.fillText('بطاقة الطالب الذكية • Smart Pass', pw/2 - 18 * dpr, -ph/2 + 28 * dpr);
 
     c.fillStyle = '#94a3b8';
-    c.font = (11 * dpr) + 'px Inter';
+    c.font = (11 * dpr) + 'px "IBM Plex Sans Arabic", sans-serif';
     c.textAlign = 'left';
     c.fillText('APPLE WALLET ID', -pw/2 + 18 * dpr, -ph/2 + 28 * dpr);
 
     drawChip(c, -pw/2 + 20 * dpr, -ph/2 + 46 * dpr, 36 * dpr, 26 * dpr, dpr);
 
     c.fillStyle = '#f8fafc';
-    c.font = 'bold ' + (14 * dpr) + 'px -apple-system, Cairo';
+    c.font = 'bold ' + (14 * dpr) + 'px "IBM Plex Sans Arabic", sans-serif';
     c.textAlign = 'right';
     c.fillText('أحمد محمد كمال', pw/2 - 18 * dpr, -ph/2 + 75 * dpr);
 
     c.fillStyle = '#38bdf8';
-    c.font = (11 * dpr) + 'px -apple-system, Cairo';
+    c.font = (11 * dpr) + 'px "IBM Plex Sans Arabic", sans-serif';
     c.fillText('الصف الثالث الثانوي • علمي علوم', pw/2 - 18 * dpr, -ph/2 + 95 * dpr);
 
     drawBarcode(c, -pw/2 + 20 * dpr, ph/2 - 50 * dpr, pw - 40 * dpr, 34 * dpr, dpr);
