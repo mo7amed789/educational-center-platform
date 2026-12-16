@@ -16,6 +16,8 @@ export function centerDayBounds(date: string, timeZone: string = CENTER_TIME_ZON
   if (!match) return null;
   const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const calendarDay = new Date(date + 'T12:00:00Z');
+  if (!Number.isFinite(calendarDay.getTime()) || calendarDay.toISOString().slice(0, 10) !== date) return null;
   const offsetAt = (utcNoon: number) => {
     const parts = new Intl.DateTimeFormat('en-US', { timeZone, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(utcNoon));
     const get = (type: string) => Number(parts.find((part) => part.type === type)?.value ?? 0);
@@ -44,9 +46,10 @@ export function effectiveSubscriptionStatus(status: string, dueOn: string, today
   return (status === 'pending' || status === 'partial') && dueOn < today ? 'overdue' : status;
 }
 
-/** Scanning a card must never downgrade a record the staff already made (late stays late). */
-export function scanAttendanceStatus(existing?: string | null): 'PRESENT' | 'LATE' {
-  return existing === 'LATE' ? 'LATE' : 'PRESENT';
+/** Scanning a card must never change a record the staff already made. LATE stays LATE; a recorded status word stays; otherwise PRESENT. */
+export function scanAttendanceStatus(existing?: string | null): 'PRESENT' | 'LATE' | 'ABSENT' | 'EXCUSED' {
+  const word = legacyStatusWord(String(existing || '')) || String(existing || '').toUpperCase();
+  return word === 'LATE' || word === 'ABSENT' || word === 'EXCUSED' ? word : 'PRESENT';
 }
 
 /** Old workbooks stored p/a/l/e (any case). Returns the full status word, or null when it is not a legacy value. */

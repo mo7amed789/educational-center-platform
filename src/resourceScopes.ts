@@ -25,6 +25,18 @@ export function studentScope(user: ScopedUser & Pick<User, 'id'>): Prisma.Studen
   };
 }
 
+// Kiosk/search scope for branch-bound staff: a pupil belongs to the acting
+// branch either as a home-branch pupil or through enrollment in one of its
+// groups. This is the same rule the quick scan uses, so a pupil staff can
+// see in the kiosk is the pupil they can scan (and vice versa).
+export function actingStudentScope(user: ScopedUser & Pick<User, 'id'>): Prisma.StudentWhereInput {
+  return { centerId: user.centerId || '',
+    ...(isBranchBound(user.role)
+      ? { OR: [{ branchId: user.branchId || '__missing_branch__' }, { enrollments: { some: { group: assignedGroupScope(user) } } }] }
+      : user.role === 'TEACHER' ? { enrollments: { some: { group: assignedGroupScope(user) } } } : {}),
+  };
+}
+
 export function teacherScope(user: ScopedUser & Pick<User, 'id'>): Prisma.TeacherWhereInput {
   return { ...branchScope(user), ...(user.role === 'TEACHER' ? { userId: user.id } : {}) };
 }

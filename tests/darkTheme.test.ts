@@ -24,7 +24,7 @@ describe('shared platform color system', () => {
     expect(html.indexOf('/assets/platform-theme.css')).toBeGreaterThan(html.indexOf('</style>'));
     expect(html).not.toContain('/* TalimSAT-inspired dark surfaces.');
     expect(html).toContain('<html lang="ar" dir="rtl"');
-    expect(css).not.toMatch(/@import|url\(|<script|onclick|direction\s*:/i);
+    expect(css).not.toMatch(/@import|url\(|<script|onclick|(?:^|[;{])\s*direction\s*:/i);
   });
   it('serves only the fixed theme asset without login and with the correct MIME type', async () => {
     const app = buildApp();

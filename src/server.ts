@@ -1,5 +1,6 @@
-import { centerDate, centerDayBounds, centerMonth, effectiveSubscriptionStatus, paidFeesWithoutPayment, paymentOutcome, scanAttendanceStatus } from './businessRules.js';
+import { CENTER_TIME_ZONE, centerDate, centerDayBounds, centerMonth, effectiveSubscriptionStatus, paidFeesWithoutPayment, paymentOutcome, scanAttendanceStatus } from './businessRules.js';
 import { assertLearningSchemaReady } from './schemaReadiness.js';
+import { attendanceTrend, billingInsights } from './reportingInsights.js';
 import { registerNotificationRoutes } from './notifications.js';
 import Fastify from 'fastify';
 import { registerAutoUpdateRoutes } from './autoUpdate.js';
@@ -13,11 +14,11 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { studentSearchWhere } from './studentSearch.js';
 import { prisma } from './prisma.js';
-import { branchScope, assignedGroupScope, studentScope, teacherScope, branchForWrite, registerBranchScopeGuard, isBranchBound } from './resourceScopes.js';
+import { actingStudentScope, branchScope, assignedGroupScope, studentScope, teacherScope, branchForWrite, registerBranchScopeGuard, isBranchBound } from './resourceScopes.js';
 import { findRoomConflicts } from './scheduleConflicts.js';
 import { registerMonthlyReportRoutes } from './monthlyReports.js';
 import { registerKioskStudentRoutes } from './kioskStudents.js';
-import { registerSelectedAttendanceRoutes } from './selectedAttendance.js';
+import { attendanceStudentId, registerSelectedAttendanceRoutes } from './selectedAttendance.js';
 import { registerExamRoutes } from './exams.js';
 import { createSession, destroySession, publicUser, requirePermission, requireUser, currentUser, generateMfaSecret, verifyMfaCode, SESSION_COOKIE } from './auth.js';
 import { authorize } from './authorization.js';
@@ -39,6 +40,21 @@ const financeDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
   const date = new Date(value + 'T00:00:00Z');
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 });
+
+// One rule for every new password: at least 12 characters.
+const PASSWORD_MIN_LENGTH = 12;
+const passwordSchema = z.string().min(PASSWORD_MIN_LENGTH).max(200);
+// A valid bcrypt hash with the same cost (12) as real accounts. Login compares
+// against it when the email is unknown, so timing does not reveal valid emails.
+const DUMMY_PASSWORD_HASH = '$2b$12$TuT29PZD.NgQPowRD4TGd.Rdo0HW/seXwRUJZLKb18w3Ak4pvK8nq';
+
+// AuditLog.centerId/userId/entityId are nullable, so failures for unknown
+// emails can be saved too. Never let an audit write change the login result.
+async function auditFailedLogin(request: { ip?: string }, user: { id: string; centerId: string | null } | null, email: string, reason: string): Promise<void> {
+  try {
+    await prisma.auditLog.create({ data: { centerId: user?.centerId ?? null, userId: user?.id ?? null, action: 'auth.login.failed', entity: 'User', entityId: user?.id ?? null, metadata: JSON.stringify({ reason, email, ip: request.ip ?? null }) } });
+  } catch { /* keep the generic login response */ }
+}
 
 export function buildApp() {
   const app = Fastify({ logger: process.env.NODE_ENV === 'test' ? false : { serializers: { req(request) { return { method: request.method, url: request.url?.split('?')[0], remoteAddress: request.ip }; } } }, bodyLimit: 1024 * 1024 });
@@ -119,11 +135,18 @@ export function buildApp() {
   });
 
   app.post('/api/auth/login', { config: { rateLimit: { max: 10, timeWindow: '15 minutes' } } }, async (request, reply) => {
-    const parsed = z.object({ email: z.string().email().transform((v) => v.toLowerCase()), password: z.string().min(8).max(200), mfaCode: z.string().regex(/^\d{6}$/).optional() }).safeParse(request.body);
+    const parsed = z.object({ email: z.string().email().transform((v) => v.toLowerCase()), password: z.string().min(1).max(200), mfaCode: z.string().regex(/^\d{6}$/).optional() }).safeParse(request.body);
     if (!parsed.success) return reply.code(422).send({ error: 'INVALID_INPUT' });
     const user = await prisma.user.findUnique({ where: { email: parsed.data.email } });
-    if (!user || !user.active || !(await bcrypt.compare(parsed.data.password, user.passwordHash))) return reply.code(401).send({ error: 'INVALID_CREDENTIALS' });
-    if (user.mfaEnabled && (!user.mfaSecret || !parsed.data.mfaCode || !verifyMfaCode(user.mfaSecret, parsed.data.mfaCode))) return reply.code(401).send({ error: 'MFA_REQUIRED' });
+    const passwordOk = await bcrypt.compare(parsed.data.password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
+    if (!user || !user.active || !passwordOk) {
+      await auditFailedLogin(request, user, parsed.data.email, user && !user.active && passwordOk ? 'inactive_account' : 'invalid_credentials');
+      return reply.code(401).send({ error: 'INVALID_CREDENTIALS' });
+    }
+    if (user.mfaEnabled && (!user.mfaSecret || !parsed.data.mfaCode || !verifyMfaCode(user.mfaSecret, parsed.data.mfaCode))) {
+      await auditFailedLogin(request, user, parsed.data.email, 'mfa_required');
+      return reply.code(401).send({ error: 'MFA_REQUIRED' });
+    }
     await createSession(user, reply);
     await prisma.auditLog.create({ data: { centerId: user.centerId, userId: user.id, action: 'auth.login', entity: 'User', entityId: user.id } });
     return { user: publicUser(user) };
@@ -167,7 +190,7 @@ export function buildApp() {
 
   app.post('/api/auth/password/change', async (request, reply) => {
     const user = await requireUser(request, reply); if (!user) return;
-    const input = z.object({ currentPassword: z.string().min(8).max(200), newPassword: z.string().min(12).max(200) }).parse(request.body);
+    const input = z.object({ currentPassword: z.string().min(1).max(200), newPassword: passwordSchema }).parse(request.body);
     if (!(await bcrypt.compare(input.currentPassword, user.passwordHash))) return reply.code(422).send({ error: 'INVALID_CURRENT_PASSWORD' });
     if (input.currentPassword === input.newPassword) return reply.code(422).send({ error: 'PASSWORD_MUST_CHANGE' });
     const passwordHash = await bcrypt.hash(input.newPassword, 12);
@@ -324,14 +347,17 @@ export function buildApp() {
       prisma.course.findMany({ where: { centerId: user.centerId, active: true }, orderBy: { name: 'asc' } }),
       prisma.classroom.findMany({ where: { ...branchScope(user), ...(user.role === 'TEACHER' ? { OR: [{ schedules: { some: { group: assignedGroupScope(user) } } }, { lessons: { some: { group: assignedGroupScope(user) } } }] } : {}) }, orderBy: { name: 'asc' } }),
     ]);
-    return { teachers, groups, courses, classrooms };
+    return { teachers, groups, courses, classrooms, timeZone: CENTER_TIME_ZONE };
   });
 
   app.get('/api/center/reports/summary', async (request, reply) => {
     const user = await requireUser(request, reply); if (!user) return;
     if (!user.centerId || !(await authorize(user.id, 'reports.view', { centerId: user.centerId }))) return reply.code(403).send({ error: 'FORBIDDEN' });
     const query = z.object({ month: financeMonth.optional() }).parse(request.query);
-    const month = query.month || centerMonth();
+    const today = centerDate();
+    const month = query.month || today.slice(0, 7);
+    const weekStart = new Date(today + 'T12:00:00Z');
+    weekStart.setUTCDate(weekStart.getUTCDate() - 6);
     const financialVisible = await authorize(user.id, 'finance.view', { centerId: user.centerId }) && await authorize(user.id, 'finance.view_reports', { centerId: user.centerId });
     const countRows = (rows: Array<{ status: string; _count?: { _all?: number } }>) => Object.fromEntries(rows.map(item => [item.status, item._count?._all || 0]));
     return prisma.$transaction(async (tx) => {
@@ -339,7 +365,8 @@ export function buildApp() {
         tx.student.count({ where: studentScope(user) }), tx.teacher.count({ where: teacherScope(user) }), tx.group.count({ where: assignedGroupScope(user) }),
         tx.attendance.groupBy({ by: ['status'], where: { student: { centerId: user.centerId! }, group: assignedGroupScope(user), date: { startsWith: month + '-' } }, orderBy: { status: 'asc' }, _count: { _all: true } }),
       ]);
-      const operational = { month, financialVisible, counts: { students, teachers, groups }, attendance: countRows(attendance) };
+      const dailyAttendance = await tx.attendance.groupBy({ by: ['date', 'status'], where: { student: { centerId: user.centerId! }, group: assignedGroupScope(user), date: { gte: weekStart.toISOString().slice(0, 10), lte: today } }, _count: { _all: true } });
+      const operational = { month, today, generatedAt: new Date().toISOString(), financialVisible, counts: { students, teachers, groups }, attendance: countRows(attendance), attendanceTrend: attendanceTrend(today, dailyAttendance) };
       if (!financialVisible) return operational;
       const subscriptions = await tx.subscription.groupBy({ by: ['status'], where: { student: { centerId: user.centerId! }, group: assignedGroupScope(user), month }, orderBy: { status: 'asc' }, _count: { _all: true } });
       const revenue = await tx.subscription.aggregate({ where: { student: { centerId: user.centerId! }, group: assignedGroupScope(user), month, status: { in: ['paid', 'partial'] } }, _sum: { amount: true, discount: true } });
@@ -349,7 +376,9 @@ export function buildApp() {
       const unrecordedPaid = paidFees.filter((row) => !recorded.has(`${row.studentId}|${row.groupId}`)).length;
       const collected = await tx.payment.aggregate({ where: { student: { centerId: user.centerId! }, group: assignedGroupScope(user), month }, _sum: { amount: true } });
       const overdue = await tx.subscription.count({ where: { student: { centerId: user.centerId! }, group: assignedGroupScope(user), month, OR: [{ status: 'overdue' }, { status: { in: ['pending', 'partial'] }, dueOn: { lt: centerDate() } }] } });
-      return { ...operational, overdue, collected: collected._sum.amount || 0, unrecordedPaid, subscriptions: countRows(subscriptions), financialBasis: 'subscription_status_totals', revenue: { amount: revenue._sum.amount || 0, discount: revenue._sum.discount || 0 } };
+      const fees = await tx.subscription.findMany({ where: { student: { centerId: user.centerId! }, group: assignedGroupScope(user), month }, select: { studentId: true, groupId: true, amount: true, discount: true, status: true, dueOn: true } });
+      const payments = await tx.payment.findMany({ where: { student: { centerId: user.centerId! }, group: assignedGroupScope(user), month }, select: { studentId: true, groupId: true, amount: true } });
+      return { ...operational, ...billingInsights(fees, payments, today), overdue, collected: collected._sum.amount || 0, unrecordedPaid, subscriptions: countRows(subscriptions), financialBasis: 'subscription_status_totals', revenue: { amount: revenue._sum.amount || 0, discount: revenue._sum.discount || 0 } };
     });
   });
 
@@ -411,7 +440,7 @@ export function buildApp() {
   app.get('/api/center/sessions', async (request, reply) => {
     const user = await requireUser(request, reply); if (!user) return;
     if (!user.centerId || !(await authorize(user.id, 'groups.view', { centerId: user.centerId }))) return reply.code(403).send({ error: 'FORBIDDEN' });
-    const query = z.object({ status: z.enum(['scheduled', 'active', 'completed', 'cancelled']).optional(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).parse(request.query);
+    const query = z.object({ status: z.enum(['scheduled', 'active', 'completed', 'cancelled']).optional(), date: financeDate.optional() }).parse(request.query);
     let groupScope: Record<string, unknown> = branchScope(user);
     if (user.role === 'TEACHER') {
       const teacher = await prisma.teacher.findFirst({ where: { userId: user.id, centerId: user.centerId }, select: { id: true } });
@@ -449,7 +478,7 @@ export function buildApp() {
   app.get('/api/center/attendance', async (request, reply) => {
     const user = await requireUser(request, reply); if (!user) return;
     if (!user.centerId || !(await authorize(user.id, 'attendance.view', { centerId: user.centerId }))) return reply.code(403).send({ error: 'FORBIDDEN' });
-    const query = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), groupId: z.coerce.number().int().positive().optional() }).parse(request.query);
+    const query = z.object({ date: financeDate.optional(), groupId: z.coerce.number().int().positive().optional() }).parse(request.query);
     let studentScope: Record<string, unknown> | undefined;
     let groupScope: Record<string, unknown> = branchScope(user);
     if (user.role === 'TEACHER') {
@@ -468,7 +497,7 @@ export function buildApp() {
   app.post('/api/center/attendance', async (request, reply) => {
     const user = await requireUser(request, reply); if (!user) return;
     if (!user.centerId || ['TEACHER', 'STUDENT', 'GUARDIAN'].includes(user.role) || !(await authorize(user.id, 'attendance.create', { centerId: user.centerId }))) return reply.code(403).send({ error: 'FORBIDDEN' });
-    const input = z.object({ studentId: z.coerce.number().int().positive(), groupId: z.coerce.number().int().positive(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), status: z.enum(['PRESENT', 'ABSENT', 'LATE', 'EXCUSED']), note: z.string().trim().max(500).optional() }).parse(request.body);
+    const input = z.object({ studentId: z.coerce.number().int().positive(), groupId: z.coerce.number().int().positive(), date: financeDate, status: z.enum(['PRESENT', 'ABSENT', 'LATE', 'EXCUSED']), note: z.string().trim().max(500).optional() }).parse(request.body);
     const result = await prisma.$transaction(async (tx) => {
       const enrollment = await tx.enrollment.findFirst({ where: { studentId: input.studentId, groupId: input.groupId, student: { centerId: user.centerId! }, group: branchScope(user) }, include: { group: { include: { teacher: { select: { userId: true, centerId: true } } } } } });
       if (!enrollment) return { error: 'INVALID_ENROLLMENT' } as const;
@@ -632,14 +661,15 @@ export function buildApp() {
       },
     });
     if (!student) return reply.code(404).send({ error: 'STUDENT_NOT_FOUND' });
-    return { student, financialVisible };
+    const qrDataUrl = await QRCode.toDataURL(`STUDENT:${student.id}`, { errorCorrectionLevel: 'M', margin: 4, width: 200 });
+    return { student, financialVisible, qrDataUrl };
   });
 
   // TEACHER CRUD
   app.post('/api/teachers', async (request, reply) => {
     const user = await requireUser(request, reply); if (!user) return;
     if (!user.centerId || !(await authorize(user.id, 'teachers.create', { centerId: user.centerId }))) return reply.code(403).send({ error: 'FORBIDDEN' });
-    const input = z.object({ id: z.coerce.number().int().positive().optional(), name: z.string().trim().min(2).max(160), subject: z.string().trim().min(2).max(120), phone: z.string().trim().max(40).optional(), branchId: z.string().optional(), email: z.string().email().optional(), password: z.string().min(8).optional() }).parse(request.body);
+    const input = z.object({ id: z.coerce.number().int().positive().optional(), name: z.string().trim().min(2).max(160), subject: z.string().trim().min(2).max(120), phone: z.string().trim().max(40).optional(), branchId: z.string().optional(), email: z.string().email().optional(), password: passwordSchema.optional() }).parse(request.body);
     const fallback = await prisma.branch.findFirst({ where: { centerId: user.centerId }, select: { id: true } });
     const assignment = await branchForWrite(user, input.branchId, fallback?.id || null);
     if (!assignment.ok) return reply.code(422).send({ error: 'INVALID_BRANCH' });
@@ -887,34 +917,38 @@ export function buildApp() {
       code: z.string().trim().min(1).max(50),
     }).parse(request.body);
 
-    const studentId = Number(input.code.replace(/^[A-Z0-9_-]+:/i, ''));
-    if (!studentId || isNaN(studentId)) return reply.code(422).send({ error: 'INVALID_BARCODE', message: 'رمز أو رقم غير صالح' });
+    const studentId = attendanceStudentId(input.code);
+    if (studentId === null) return reply.code(422).send({ error: 'INVALID_BARCODE', message: 'رمز أو رقم غير صالح' });
 
     const financialVisible = await authorize(user.id, 'finance.view', { centerId: user.centerId });
     const result = await prisma.$transaction(async (tx) => {
       const groupScope = assignedGroupScope(user);
       const student = await tx.student.findFirst({
-        where: { id: studentId, centerId: user.centerId!,
-          ...(user.role === 'TEACHER' ? { enrollments: { some: { group: groupScope } } }
-            : isBranchBound(user.role) ? { OR: [{ branchId: user.branchId }, { enrollments: { some: { group: groupScope } } }] } : {}),
-        },
+        where: { id: studentId, ...actingStudentScope(user) },
         include: { enrollments: { where: { group: groupScope }, include: { group: { include: { teacher: true, course: true } } }, orderBy: { groupId: 'asc' } } },
       });
       if (!student) return { error: 'STUDENT_NOT_FOUND' } as const;
       const enrolledGroupIds = student.enrollments.map(row => row.groupId);
       if (!enrolledGroupIds.length) return { error: 'NO_ENROLLED_GROUPS' } as const;
       const today = centerDate();
-      const todaySession = await tx.lessonSession.findFirst({
-        where: { groupId: { in: enrolledGroupIds }, group: groupScope, date: today },
+      // Do not guess a group. With no lesson today, use the only enrollment;
+      // with several, refuse and let staff pick the class in the attendance view.
+      // With lessons today, use its group only when all of today's lessons agree.
+      const todaySessions = await tx.lessonSession.findMany({
+        where: { groupId: { in: enrolledGroupIds }, group: groupScope, date: today, status: { not: 'cancelled' } },
         include: { group: { include: { teacher: true } }, classroom: true }, orderBy: [{ startsAt: 'asc' }, { groupId: 'asc' }],
       });
-      const targetGroupId = todaySession?.groupId ?? enrolledGroupIds[0];
+      const todayGroupIds = [...new Set(todaySessions.map(row => row.groupId))];
+      if (todayGroupIds.length > 1) return { error: 'AMBIGUOUS_GROUP' } as const;
+      if (!todayGroupIds.length && enrolledGroupIds.length > 1) return { error: 'AMBIGUOUS_GROUP' } as const;
+      const todaySession = todaySessions[0] || null;
+      const targetGroupId = todayGroupIds[0] ?? enrolledGroupIds[0];
       const targetGroup = student.enrollments.find(row => row.groupId === targetGroupId)!.group;
       const previous = await tx.attendance.findUnique({ where: { studentId_groupId_date: { studentId: student.id, groupId: targetGroupId, date: today } } });
       const scanStatus = scanAttendanceStatus(previous?.status);
       const attendance = await tx.attendance.upsert({
         where: { studentId_groupId_date: { studentId: student.id, groupId: targetGroupId, date: today } },
-        update: { status: scanStatus, ...(previous?.status === 'LATE' ? {} : { note: 'تسجيل مسح الباركود السريع' }) },
+        update: { status: scanStatus, ...(previous ? {} : { note: 'تسجيل مسح الباركود السريع' }) },
         create: { studentId: student.id, groupId: targetGroupId, date: today, status: scanStatus, note: 'تسجيل مسح الباركود السريع' },
       });
       const subscription = await tx.subscription.findUnique({ where: { studentId_groupId_month: { studentId: student.id, groupId: targetGroupId, month: today.slice(0, 7) } } });
@@ -922,7 +956,7 @@ export function buildApp() {
       await tx.auditLog.create({ data: { centerId: user.centerId, userId: user.id, action: 'attendance.scan', entity: 'Attendance', entityId: `${student.id}:${targetGroupId}:${today}`, metadata: JSON.stringify({ isPaid, status: scanStatus }) } });
       return { student: { id: student.id, name: student.name, phone: student.phone, parent: student.parent }, group: targetGroup, session: todaySession, attendance, financialVisible, ...(financialVisible ? { subscription: subscription || { status: 'pending', amount: targetGroup.price }, isPaid } : {}) };
     });
-    if ('error' in result) return reply.code(result.error === 'STUDENT_NOT_FOUND' ? 404 : 422).send({ error: result.error });
+    if ('error' in result) return reply.code(result.error === 'STUDENT_NOT_FOUND' ? 404 : 422).send({ error: result.error, ...(result.error === 'AMBIGUOUS_GROUP' ? { message: 'الطالب مقيد في أكثر من مجموعة. اختر المجموعة من صفحة الحضور، لم يسجل حضور تلقائيا.' } : {}) });
     return { success: true, ...result, message: `تم تسجيل حضور الطالب ${result.student.name} بنجاح` };
   });
 

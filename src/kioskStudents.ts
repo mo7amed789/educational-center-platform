@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { requireUser } from './auth.js';
 import { authorize } from './authorization.js';
 import { prisma } from './prisma.js';
-import { assignedGroupScope, studentScope } from './resourceScopes.js';
+import { actingStudentScope, assignedGroupScope } from './resourceScopes.js';
 import { attendanceStudentId } from './selectedAttendance.js';
 import { attendanceStatus } from './learningReports.js';
 
@@ -20,7 +20,7 @@ export function registerKioskStudentRoutes(app: FastifyInstance) {
     if (!parsed.success) return reply.code(422).send({ error: 'INVALID_SEARCH' });
     const search = parsed.data.search, studentId = attendanceStudentId(search);
     if (studentId === null && /^(?:STUDENT:|#|[-+]?\d|[-+]$)/i.test(search)) return reply.code(422).send({ error: 'INVALID_STUDENT_CODE' });
-    const items = await prisma.student.findMany({ where: { ...studentScope(user), ...(studentId ? { id: studentId } : { name: { contains: search } }) }, select: { id: true, name: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }], take: 21 });
+    const items = await prisma.student.findMany({ where: { ...actingStudentScope(user), ...(studentId ? { id: studentId } : { name: { contains: search } }) }, select: { id: true, name: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }], take: 21 });
     return reply.header('Cache-Control', 'no-store').send({ items: items.slice(0, 20), hasMore: items.length > 20, limit: 20, exactCode: studentId !== null });
   });
   app.get('/api/center/kiosk/students/:id', async (request, reply) => {
@@ -33,7 +33,7 @@ export function registerKioskStudentRoutes(app: FastifyInstance) {
     const capabilities = { groups: await can('groups.view'), attendance: await can('attendance.view'), academic: await can('academic.view'), finance: await can('finance.view') };
     const [year, number] = query.data.month.split('-').map(Number), range = { gte: query.data.month + '-01', lt: number === 12 ? `${year + 1}-01-01` : `${year}-${String(number + 1).padStart(2, '0')}-01` };
     const result = await prisma.$transaction(async tx => {
-      const student = await tx.student.findFirst({ where: { id: studentId, ...studentScope(user) }, select: { id: true, name: true, phone: true, parent: true, branch: { select: { name: true, centerId: true } }, user: { select: { email: true, active: true, centerId: true, role: true } }, guardianLinks: { where: { guardian: { centerId } }, select: { relation: true, guardian: { select: { name: true, phone: true } } } } } });
+      const student = await tx.student.findFirst({ where: { id: studentId, ...actingStudentScope(user) }, select: { id: true, name: true, phone: true, parent: true, branch: { select: { name: true, centerId: true } }, user: { select: { email: true, active: true, centerId: true, role: true } }, guardianLinks: { where: { guardian: { centerId } }, select: { relation: true, guardian: { select: { name: true, phone: true } } } } } });
       if (!student) return null;
       const group = assignedGroupScope(user), scope = { studentId, student: { centerId }, group };
       const groups = capabilities.groups ? await tx.enrollment.findMany({ where: scope, select: { createdAt: true, group: { select: { id: true, grade: true, days: true, time: true, branch: { select: { name: true, centerId: true } }, teacher: { select: { name: true, subject: true, centerId: true } }, course: { select: { name: true, subject: true, centerId: true } }, academicYear: { select: { name: true, centerId: true } }, schedules: { select: { dayOfWeek: true, startsAt: true, endsAt: true, classroom: { select: { name: true, centerId: true } } } } } } }, orderBy: { groupId: 'asc' }, take: limit + 1 }) : undefined;

@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f3f0e9">
+<meta name="theme-color" content="#151c35">
+<meta name="description" content="منصة متكاملة لإدارة السنتر التعليمي: الطلاب والحضور والمجموعات والتحصيل ومتابعة أولياء الأمور في مساحة واحدة.">
 <title>منصة السنتر التعليمية الذكية | Educational Center Platform</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1934,6 +1935,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 <link rel="stylesheet" href="/assets/platform-theme.css">
 </head>
 <body>
+<a class="skip-link" href="#appMain">انتقل إلى المحتوى</a>
 
 <!-- CONNECTION BANNER -->
 <div class="connection-banner" id="connectionBanner" role="alert" hidden>
@@ -2011,7 +2013,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     </div>
     <div class="brand-info">
       <h2 id="sidebarCenterName">سنتر أجيال التعليمي</h2>
-      <span>نظام الإدارة السحابي v2.5</span>
+      <span>CENTER OS <b class="brand-edition">WORKSPACE</b></span>
     </div>
     <button class="icon-btn school-menu-close" type="button" aria-label="إغلاق القائمة" onclick="toggleSidebar()">×</button>
   </div>
@@ -2033,6 +2035,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     </button>
   </div>
 </aside>
+<button class="sidebar-scrim" id="sidebarScrim" type="button" aria-label="إغلاق قائمة التنقل" onclick="toggleSidebar()" hidden></button>
 
 <!-- MAIN APP WRAPPER -->
 <div class="main-wrapper">
@@ -2044,7 +2047,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
       </button>
       <div class="topbar-title">
         <span id="topbarTitle">لوحة التحكم التنفيذية</span>
-        <span class="status-pill-live"><span class="pulse-dot"></span>متصل ومحمي</span>
+        <span class="status-pill-live" id="connectionStatus"><span class="pulse-dot"></span>مساحة العمل</span>
       </div>
     </div>
 
@@ -2053,11 +2056,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
       <button class="spotlight-btn" id="quickSearchBtn" type="button" onclick="openCommandPalette()" aria-label="فتح البحث السريع" aria-keyshortcuts="Control+k Meta+k" title="البحث السريع (Ctrl+K / ⌘K)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
         <span>بحث سريع...</span>
-        <kbd>⌘K</kbd>
+        <kbd>Ctrl K</kbd>
       </button>
 
       <!-- Theme Switcher -->
-      <button class="icon-btn" onclick="toggleTheme()" title="تبديل المظهر النهاري/الليلي">
+      <button class="icon-btn" onclick="toggleTheme()" aria-label="تبديل المظهر النهاري والليلي" title="تبديل المظهر النهاري/الليلي">
         <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
       </button>
 
@@ -2211,6 +2214,8 @@ var STATE = {
   reports: null,
   sessionsAvailable: false,
   centerLoading: false,
+  centerError: '',
+  loadSequence: 0,
   sessionEpoch: 0,
   studentsDirectory: null,
 };
@@ -2231,7 +2236,11 @@ function api(endpoint, options) {
     MFA_REQUIRED: 'أدخل رمز التحقق بخطوتين من تطبيقك.',
     INVALID_MFA_CODE: 'رمز التحقق غير صحيح. أدخل الرمز الحالي من التطبيق.',
     FORBIDDEN: 'ليس لديك صلاحية لتنفيذ هذا الإجراء.',
-    PASSWORD_MUST_CHANGE: 'يجب تغيير كلمة المرور قبل المتابعة.'
+    PASSWORD_MUST_CHANGE: 'يجب تغيير كلمة المرور قبل المتابعة.',
+    INVALID_INPUT: 'راجع البيانات المدخلة وتأكد من صحة التواريخ والمبالغ.',
+    INVALID_RESOURCE_ASSIGNMENT: 'راجع الفرع والمجموعات المختارة قبل الحفظ.',
+    INVALID_BRANCH: 'الفرع المختار غير متاح لحسابك.',
+    INTERNAL_SERVER_ERROR: 'تعذر إتمام العملية. أعد المحاولة بعد قليل.'
   };
   var opts = options || {};
   opts.headers = Object.assign(opts.body && !(opts.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}, opts.headers || {});
@@ -2368,6 +2377,8 @@ function handleLogin(e) {
 
 function clearCenterData() {
   STATE.sessionEpoch += 1;
+  STATE.loadSequence = (STATE.loadSequence || 0) + 1;
+  STATE.centerError = '';
   if (typeof BACKFILL !== 'undefined') { BACKFILL.count=null; BACKFILL.month=''; BACKFILL.sequence++; }
   if (typeof PAYMENT_HISTORY !== 'undefined') { PAYMENT_HISTORY.sequence++; PAYMENT_HISTORY.items = []; }
   if (typeof BILLING !== 'undefined') { clearTimeout(BILLING.timer); BILLING.sequence++; BILLING.items = []; BILLING.total = 0; BILLING.loaded = false; BILLING.loading = false; BILLING.error = ''; BILLING.q = ''; BILLING.month = ''; BILLING.groupId = ''; BILLING.status = ''; BILLING.page = 1; }
@@ -2387,7 +2398,9 @@ function clearPrivateView() {
 }
 function initSession(user) {
   clearCenterData(); clearPrivateView();
-  STATE.activeView = 'dashboard';
+  var requestedView = window.location.hash.slice(1);
+  STATE.activeView = navigationTabsForRole(user.role).some(function(tab) { return tab.id === requestedView; }) ? requestedView : 'dashboard';
+  window.history.replaceState(null, '', '#' + STATE.activeView);
   var role = user.role;
   STATE.currentRole = role;
   document.getElementById('roleGate').hidden = true;
@@ -2396,7 +2409,7 @@ function initSession(user) {
   
   document.getElementById('sidebarUserName').textContent = user.name;
   document.getElementById('sidebarAvatar').textContent = user.name ? user.name[0] : 'U';
-  document.getElementById('sidebarUserRole').textContent = role;
+  document.getElementById('sidebarUserRole').textContent = ACTIVITY_ROLES[role] || role;
 
   ATTENDANCE_PAGE = newAttendancePage();
   PARENT_REPORT = newParentReport();
@@ -2495,7 +2508,13 @@ function buildNavigationForRole(role) {
 
   var allowed = navigationTabsForRole(role);
 
+  var lastSection = '';
+  var sections = { dashboard: 'مساحة العمل', students: 'مساحة العمل', teachers: 'التعليم والمتابعة', groups: 'التعليم والمتابعة', schedule: 'التعليم والمتابعة', kiosk: 'التعليم والمتابعة', attendance: 'التعليم والمتابعة', exams: 'التعليم والمتابعة', grades: 'التعليم والمتابعة', subscriptions: 'المالية والإدارة', reports: 'المالية والإدارة', staff: 'المالية والإدارة', activity: 'المالية والإدارة', data: 'النظام', settings: 'النظام' };
   allowed.forEach(function(tab) {
+    var section = sections[tab.id] || 'مساحتك التعليمية';
+    if (section !== lastSection) {
+      var label = document.createElement('div'); label.className = 'nav-section-label'; label.textContent = section; nav.appendChild(label); lastSection = section;
+    }
     var btn = document.createElement('button');
     btn.className = 'nav-item' + (tab.id === STATE.activeView ? ' active' : '');
     btn.dataset.view = tab.id;
@@ -2511,6 +2530,10 @@ function toggleSidebar() {
   var sidebar = document.getElementById('sidebar');
   var expanded = sidebar.classList.toggle('mobile-open');
   document.getElementById('mobileMenuBtn').setAttribute('aria-expanded', String(expanded));
+  document.getElementById('sidebarScrim').hidden = !expanded;
+  document.body.classList.toggle('sidebar-open', expanded);
+  if (expanded) sidebar.querySelector('.nav-item.active, .nav-item')?.focus();
+  else document.getElementById('mobileMenuBtn').focus();
 }
 
 function canNavigate(viewId) {
@@ -2526,6 +2549,9 @@ function switchView(viewId) {
   STATE.activeView = viewId;
   document.getElementById('sidebar').classList.remove('mobile-open');
   document.getElementById('mobileMenuBtn').setAttribute('aria-expanded', 'false');
+  document.getElementById('sidebarScrim').hidden = true;
+  document.body.classList.remove('sidebar-open');
+  if (window.location.hash !== '#' + viewId) window.history.pushState(null, '', '#' + viewId);
   
   document.querySelectorAll('.nav-item').forEach(function(el) {
     el.classList.remove('active');
@@ -2555,6 +2581,14 @@ function switchView(viewId) {
   renderActiveView();
 }
 
+window.addEventListener('popstate', function() {
+  var view = window.location.hash.slice(1) || 'dashboard';
+  if (STATE.currentUser && canNavigate(view)) switchView(view);
+});
+document.addEventListener('keydown', function(event) {
+  if (event.key === 'Escape' && document.getElementById('sidebar').classList.contains('mobile-open')) toggleSidebar();
+});
+
 /* ==========================================================================
    DATA LOADER
    ========================================================================== */
@@ -2564,6 +2598,8 @@ function loadAllCenterData() {
     return loadParentChildren();
   }
   var epoch = STATE.sessionEpoch;
+  var sequence = STATE.loadSequence = (STATE.loadSequence || 0) + 1;
+  STATE.centerError = '';
   STATE.centerLoading = true;
   if (STATE.studentsDirectory) {
     STATE.studentsDirectory.sequence++;
@@ -2572,38 +2608,41 @@ function loadAllCenterData() {
   }
   renderActiveView();
   var p1 = api('/api/center/overview').then(function(res) {
-    if (epoch !== STATE.sessionEpoch) return;
+    if (epoch !== STATE.sessionEpoch || sequence !== STATE.loadSequence) return;
     STATE.teachers = res.teachers || [];
     STATE.groups = res.groups || [];
     STATE.courses = res.courses || [];
     STATE.classrooms = res.classrooms || [];
+    STATE.centerTimeZone = res.timeZone || 'Africa/Cairo';
+  }).catch(function(error) {
+    if (epoch === STATE.sessionEpoch && sequence === STATE.loadSequence) STATE.centerError = error.message || 'تعذر تحميل بيانات المركز.';
   });
 
   var p2 = api('/api/students?page=1&pageSize=100').then(function(res) {
-    if (epoch !== STATE.sessionEpoch) return;
+    if (epoch !== STATE.sessionEpoch || sequence !== STATE.loadSequence) return;
     STATE.students = res.items || [];
   });
 
   var p3 = api('/api/center/reports/summary').then(function(res) {
-    if (epoch !== STATE.sessionEpoch) return;
+    if (epoch !== STATE.sessionEpoch || sequence !== STATE.loadSequence) return;
     STATE.reports = res;
   }).catch(function() {
-    if (epoch === STATE.sessionEpoch) STATE.reports = null;
+    if (epoch === STATE.sessionEpoch && sequence === STATE.loadSequence) STATE.reports = null;
   });
 
-  var p4 = canNavigate('dashboard') ? api('/api/center/sessions?date=' + encodeURIComponent(localReportDate())).then(function(res) {
-    if (epoch !== STATE.sessionEpoch) return;
+  var p4 = canNavigate('dashboard') ? p1.then(function() { return api('/api/center/sessions?date=' + encodeURIComponent(localReportDate())); }).then(function(res) {
+    if (epoch !== STATE.sessionEpoch || sequence !== STATE.loadSequence) return;
     STATE.sessions = res.items || []; STATE.sessionsAvailable = true;
   }).catch(function() {
-    if (epoch === STATE.sessionEpoch) { STATE.sessions = []; STATE.sessionsAvailable = false; }
+    if (epoch === STATE.sessionEpoch && sequence === STATE.loadSequence) { STATE.sessions = []; STATE.sessionsAvailable = false; }
   }) : Promise.resolve();
 
   // Billing owns a paged request when opened. Do not preload 1000 private fee rows on every dashboard refresh.
   if (typeof BILLING !== 'undefined') BILLING.loaded = false;
   var p5 = Promise.resolve();
 
-  Promise.allSettled([p1, p2, p3, p4, p5]).finally(function() {
-    if (epoch === STATE.sessionEpoch && STATE.currentUser) { STATE.centerLoading = false; renderActiveView(); }
+  return Promise.allSettled([p1, p2, p3, p4, p5]).finally(function() {
+    if (epoch === STATE.sessionEpoch && sequence === STATE.loadSequence && STATE.currentUser) { STATE.centerLoading = false; renderActiveView(); }
   });
 }
 
@@ -2613,7 +2652,10 @@ function loadAllCenterData() {
 function renderActiveView() {
   var container = document.getElementById('appMain');
   if (!container) return;
-  if (STATE.centerLoading && STATE.currentRole !== 'GUARDIAN') { container.innerHTML = '<div class="panel" role="status">جارٍ تحميل بيانات الحساب...</div>'; return; }
+  container.dataset.view = STATE.activeView;
+  container.setAttribute('aria-busy', String(STATE.centerLoading));
+  if (STATE.centerLoading && STATE.currentRole !== 'GUARDIAN') { container.innerHTML = '<div class="workspace-loading" role="status"><span class="loading-orbit" aria-hidden="true"></span><h2>نجهز مساحة عملك</h2><p>جارٍ تحميل بيانات الحساب...</p><div class="skeleton-grid" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="skeleton-panel" aria-hidden="true"></div></div>'; return; }
+  if (STATE.centerError) { container.innerHTML = '<section class="panel workspace-error" role="alert"><span class="error-symbol" aria-hidden="true">!</span><h1>تعذر تحميل مساحة العمل</h1><p>' + safeText(STATE.centerError) + '</p><button class="btn" onclick="loadAllCenterData()">إعادة المحاولة</button></section>'; return; }
 
   switch(STATE.activeView) {
     case 'dashboard': renderDashboardView(container); break;
@@ -2867,41 +2909,53 @@ function renderDashboardView(c) {
   var totalStudents = STATE.reports && STATE.reports.counts ? STATE.reports.counts.students : null;
   var totalTeachers = STATE.teachers.length;
   var totalGroups = STATE.groups.length;
-  var totalRevenue = STATE.reports && STATE.reports.financialVisible && STATE.reports.revenue ? STATE.reports.revenue.amount : null;
+  var totalRevenue = STATE.reports && STATE.reports.financialVisible ? STATE.reports.collected : null;
   var today = localReportDate();
   var todaySessions = prioritizeTodaySessions(STATE.sessions, today);
   var activeSessions = STATE.sessionsAvailable ? todaySessions.filter(function(row) { return row.status === 'active'; }).length : 'غير متاح';
+  var trend = STATE.reports && STATE.reports.attendanceTrend || [];
+  var daily = trend.find(function(day) { return day.date === today; });
+  var firstName = STATE.currentUser && STATE.currentUser.name ? STATE.currentUser.name.split(' ')[0] : 'بك';
 
   c.innerHTML = `
+    <div class="workspace-heading"><div><p class="workspace-eyebrow">مساحة العمل <span>/</span> نظرة عامة</p><h1>كل تفاصيل يومك، أوضح.</h1></div><button type="button" class="btn btn-secondary btn-sm workspace-refresh" onclick="loadAllCenterData()">${getSvgIcon('calendar')} تحديث البيانات</button></div>
     <div class="view-header school-dashboard-header">
       <div class="view-title-group">
-        <h1>لوحة العمل اليومية</h1>
-        <p>راجع حصص اليوم وانتقل إلى مهام الاستقبال والإدارة.</p>
+        <span class="hero-eyebrow"><i aria-hidden="true"></i> لوحة العمل اليومية</span>
+        <h2>أهلًا ${safeText(firstName)}،<br>جاهزون ليوم يصنع الفرق؟</h2>
+        <p>طلابك، حصصك، وخطوتك التالية. كل شيء في مكانه.</p>
+        <div class="view-actions">
+          <button class="btn btn-sm" onclick="openStudentModal()">${getSvgIcon('students')} تسجيل طالب جديد <span aria-hidden="true">↗</span></button>
+          <button class="btn btn-secondary btn-sm" onclick="switchView('kiosk')">${getSvgIcon('scan')} كشك المسح السريع</button>
+        </div>
       </div>
-      <div class="view-actions">
-        <button class="btn btn-sm" onclick="openStudentModal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> تسجيل طالب جديد</button>
-        <button class="btn btn-secondary btn-sm" onclick="switchView('kiosk')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/></svg> كشك المسح السريع</button>
+      <div class="hero-art" aria-hidden="true">
+        <svg class="hero-illustration" viewBox="0 0 320 230" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <g class="hero-book" transform="translate(34 54) rotate(-8 120 78)">
+            <path d="M28 78C54 59 84 59 116 78V157C82 137 54 139 28 157V78Z" fill="#F2A36F" stroke="#FFE1B6" stroke-width="3"/>
+            <path d="M116 78C148 59 179 59 204 78V157C178 139 147 137 116 157V78Z" fill="#FEF5E8" stroke="#FFF9E9" stroke-width="3"/>
+            <path class="book-page-accent" d="M116 83C145 66 171 66 194 82V147C169 132 144 133 116 151V83Z"/>
+            <path class="book-page" d="M39 86C61 73 82 73 105 84V145C81 134 60 136 39 148V86Z"/>
+            <path class="book-line" d="M50 100C65 92 80 92 94 98M49 114C64 106 80 107 95 113M49 129C65 121 80 122 95 128"/>
+            <path d="M115 77V157" stroke="#7B5CCB" stroke-width="4" stroke-linecap="round"/>
+          </g>
+          <g transform="translate(184 24) rotate(9 40 23)">
+            <path class="cap" d="M4 26 43 7l39 19-39 20L4 26Z"/>
+            <path d="M20 34v16c14 10 34 10 47 0V34L43 46 20 34Z" fill="#F5B64F" stroke="#FFEBC2" stroke-width="2"/>
+            <path d="M80 27v20" stroke="#FFF1B6" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="80" cy="51" r="4" fill="#FFF1B6"/>
+          </g>
+          <path class="illustration-spark" d="m257 113 5 13 13 5-13 5-5 13-5-13-13-5 13-5 5-13Z"/>
+          <circle cx="50" cy="36" r="5" fill="#79E6CF"/><circle cx="267" cy="184" r="4" fill="#FFA88F"/>
+          <path d="m65 32 3 8 8 3-8 3-3 8-3-8-8-3 8-3 3-8Z" fill="#FFD77D"/>
+        </svg>
+        <div class="hero-orbit orbit-one"></div><div class="hero-orbit orbit-two"></div><div class="hero-orbit orbit-three"></div>
+        <span class="hero-spark">✳</span>
+        <div class="hero-date-card"><span>CENTER OS / TODAY</span><strong>${new Date(today + 'T12:00:00').getDate()}</strong><span>${safeText(new Intl.DateTimeFormat('ar-EG', { month: 'long', year: 'numeric' }).format(new Date(today + 'T12:00:00')))}</span><i>يوم جديد. أثر أكبر.</i></div>
       </div>
     </div>
 
     ${STATE.currentRole === 'CENTER_OWNER' && totalStudents === 0 ? `<section class="panel setup-guide"><p class="collection-eyebrow">بداية منظمة لسنترك</p><h2 class="panel-title">جهز أول مجموعة، ثم سجل أول طالب</h2><p class="monthly-note">هذه الخطوات من البيانات المحملة لحسابك، لا تضيف بيانات تجريبية ولا تغير إعداداتك تلقائيا. راجع فرع كل طالب ومدرس عند إضافته.</p><ol class="setup-guide-steps"><li><span>${totalTeachers > 0 ? 'مسجل' : 'ابدأ هنا'}</span><strong>هيئة التدريس</strong><p>أضف المدرس ومادته وفرعه.</p><button class="btn btn-secondary btn-sm" onclick="switchView('teachers')">إدارة المدرسين</button></li><li><span>${totalGroups > 0 ? 'مسجل' : 'الخطوة التالية'}</span><strong>المجموعات والجدول</strong><p>حدد السعر والأيام والمدرس قبل التسجيل.</p><button class="btn btn-secondary btn-sm" onclick="switchView('groups')">إدارة المجموعات</button></li><li><span>ثم ابدأ التسجيل</span><strong>أول طالب</strong><p>اربطه بالمجموعة الصحيحة، وراجع بيانات ولي أمره.</p><button class="btn btn-sm" onclick="openStudentModal()">تسجيل طالب</button></li></ol></section>` : ''}
-    <nav class="daily-shortcuts" aria-label="المهام اليومية">
-      <button type="button" class="btn btn-secondary" onclick="switchView('students')">${getSvgIcon('students')} دليل الطلاب</button>
-      <button type="button" class="btn btn-secondary" onclick="switchView('attendance')">${getSvgIcon('check')} سجل الحضور</button>
-      ${canNavigate('subscriptions') ? `<button type="button" class="btn btn-secondary" onclick="switchView('subscriptions')">${getSvgIcon('receipt')} الاشتراكات والفوترة</button>` : ''}
-    </nav>
-    ${STATE.reports && STATE.reports.financialVisible && canNavigate('subscriptions') ? `<section class="panel collection-actions" aria-label="متابعة التحصيل"><div><p class="collection-eyebrow">متابعة تحصيل شهر ${safeText(STATE.reports.month || '')}</p><h2 class="panel-title">أرقام واضحة، وخطوة مباشرة للتحصيل</h2><p class="monthly-note">من السجلات المالية الفعلية. الأعداد تخص الاشتراكات، وليست عدد الطلاب أو المبالغ المتبقية.</p></div><div class="collection-actions-grid"><button type="button" onclick="openBillingSummary('overdue')"><strong>${STATE.reports.overdue == null ? 'غير متاح' : STATE.reports.overdue}</strong><span>اشتراك متأخر</span><small>عرض قائمة المتأخرات</small></button><button type="button" onclick="openBillingSummary('partial')"><strong>${(STATE.reports.subscriptions || {}).partial || 0}</strong><span>سداد جزئي</span><small>متابعة باقي السداد</small></button><button type="button" onclick="openBillingSummary('paid')"><strong>${STATE.reports.collected == null ? 'غير متاح' : STATE.reports.collected.toLocaleString('en-US')}</strong><span>ج.م مدفوعات مسجلة للشهر</span><small>عرض الاشتراكات المسددة</small></button></div>${STATE.reports.unrecordedPaid ? `<p class="collection-warning" role="status">${STATE.reports.unrecordedPaid} اشتراك مسدد بدون سجل دفع. راجع لوحة المعاينة في الفوترة، ولا تعتبرها تحصيلات مسجلة.</p>` : ''}</section>` : ''}
-    <section class="panel daily-panel" aria-labelledby="dailySessionsHeading">
-      <div class="panel-header">
-        <div><h2 class="panel-title" id="dailySessionsHeading">حصص اليوم</h2><span class="panel-subtitle"><time datetime="${today}">${safeText(new Intl.DateTimeFormat('ar-EG', { dateStyle: 'full' }).format(new Date(today + 'T12:00:00')))}</time></span></div>
-        <button type="button" class="btn btn-secondary btn-sm" onclick="switchView('schedule')">عرض الجدول الأسبوعي</button>
-      </div>
-      ${!STATE.sessionsAvailable
-        ? `<p class="monthly-note" role="status">تعذر تحميل حصص اليوم.</p><button class="btn btn-secondary btn-sm" type="button" onclick="loadAllCenterData()">إعادة المحاولة</button>`
-        : !todaySessions.length ? `<p class="monthly-note">لا توجد حصص مسجلة لهذا اليوم.</p>`
-        : `<ul class="daily-sessions">${todaySessions.slice(0, 5).map(renderDailySession).join('')}</ul>${todaySessions.length > 5 ? `<details class="daily-session-more"><summary>عرض باقي حصص اليوم (${(todaySessions.length - 5).toLocaleString('ar-EG')})</summary><ul class="daily-sessions">${todaySessions.slice(5).map(renderDailySession).join('')}</ul></details>` : ''}`}
-    </section>
-
     <!-- KPI FINTECH METRICS -->
     <div class="kpi-grid">
       <div class="kpi-card" style="--kpi-color: var(--accent-purple); --kpi-bg: var(--accent-purple-soft)">
@@ -2917,12 +2971,12 @@ function renderDashboardView(c) {
 
       ${canNavigate('subscriptions') ? `<div class="kpi-card" style="--kpi-color: var(--accent-teal); --kpi-bg: var(--accent-teal-soft)">
         <div class="kpi-header">
-          <span class="kpi-title">قيمة الاشتراكات (مسدد / جزئي)</span>
+          <span class="kpi-title">التحصيل المسجل للشهر</span>
           <div class="kpi-icon">${getSvgIcon('receipt')}</div>
         </div>
-        <div class="kpi-value">${totalRevenue === null ? 'غير متاح' : totalRevenue.toLocaleString()} <span style="font-size:14px;font-weight:500;color:var(--tx-dim)">ج.م</span></div>
+        <div class="kpi-value">${totalRevenue == null ? 'غير متاح' : totalRevenue.toLocaleString()} <span style="font-size:14px;font-weight:500;color:var(--tx-dim)">ج.م</span></div>
         <div class="kpi-footer">
-          <span>مؤشر اشتراكات، وليس كشف تحصيل نقدي</span>
+          <span>من سجلات الدفع الفعلية · ${safeText(STATE.reports && STATE.reports.month || '')}</span>
         </div>
       </div>` : ''}
 
@@ -2949,6 +3003,34 @@ function renderDashboardView(c) {
         </div>
       </div>
     </div>
+    <nav class="daily-shortcuts" aria-label="المهام اليومية">
+      <button type="button" class="workflow-link" onclick="switchView('students')"><span class="workflow-icon">${getSvgIcon('students')}</span><span><strong>دليل الطلاب</strong><small>بحث، تسجيل، ومتابعة الطلاب</small></span><b aria-hidden="true">↗</b></button>
+      <button type="button" class="workflow-link" onclick="switchView('attendance')"><span class="workflow-icon">${getSvgIcon('check')}</span><span><strong>سجل الحضور</strong><small>من الحصة إلى المتابعة، بخطوة</small></span><b aria-hidden="true">↗</b></button>
+      ${canNavigate('subscriptions') ? `<button type="button" class="workflow-link" onclick="switchView('subscriptions')"><span class="workflow-icon">${getSvgIcon('receipt')}</span><span><strong>الاشتراكات والفوترة</strong><small>تحصيل الدفعات ومراجعة الإيصالات</small></span><b aria-hidden="true">↗</b></button>` : ''}
+    </nav>
+    <div class="dashboard-grid">
+      <section class="panel daily-panel" aria-labelledby="dailySessionsHeading">
+        <div class="panel-header">
+          <div><span class="section-eyebrow">جدولك، في لمحة</span><h2 class="panel-title" id="dailySessionsHeading">حصص اليوم <span class="count-chip">${STATE.sessionsAvailable ? todaySessions.length : '—'}</span></h2><span class="panel-subtitle"><time datetime="${today}">${safeText(new Intl.DateTimeFormat('ar-EG', { dateStyle: 'full' }).format(new Date(today + 'T12:00:00')))}</time></span></div>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="switchView('schedule')">الجدول الأسبوعي ↗</button>
+        </div>
+        ${!STATE.sessionsAvailable
+          ? `<div class="dashboard-empty" role="status">${getSvgIcon('calendar')}<p>تعذر تحميل حصص اليوم.</p><button class="btn btn-secondary btn-sm" type="button" onclick="loadAllCenterData()">إعادة المحاولة</button></div>`
+          : !todaySessions.length ? `<div class="dashboard-empty">${getSvgIcon('calendar')}<h3>مساحة ليوم أهدأ</h3><p>لا توجد حصص مسجلة لهذا اليوم.</p><button class="btn btn-secondary btn-sm" onclick="switchView('schedule')">استعرض الجدول</button></div>`
+          : `<ul class="daily-sessions">${todaySessions.slice(0, 5).map(renderDailySession).join('')}</ul>${todaySessions.length > 5 ? `<details class="daily-session-more"><summary>عرض باقي حصص اليوم (${(todaySessions.length - 5).toLocaleString('ar-EG')})</summary><ul class="daily-sessions">${todaySessions.slice(5).map(renderDailySession).join('')}</ul></details>` : ''}`}
+      </section>
+      <section class="panel attendance-pulse" aria-labelledby="attendancePulseTitle">
+        <div class="panel-header"><div><span class="section-eyebrow">متابعة تصنع فرقًا</span><h2 class="panel-title" id="attendancePulseTitle">نبض الحضور</h2></div><span class="badge badge-neutral">آخر ٧ أيام</span></div>
+        <div class="pulse-stat"><strong>${daily && daily.rate !== null ? daily.rate + '<span>%</span>' : '—'}</strong><div><b>معدل الحضور اليوم</b><small>${daily ? daily.recorded + ' سجل حضور مسجل' : 'البيانات غير متاحة'}</small></div></div>
+        <div class="attendance-chart" role="img" aria-label="${safeText(trend.length ? trend.map(function(day) { return day.date + ': ' + day.present + ' حاضر، ' + day.late + ' متأخر، ' + day.absent + ' غائب'; }).join('؛ ') : 'بيانات الحضور غير متاحة')}">
+          ${trend.map(function(day) { var max = Math.max(1, ...trend.map(function(d) { return d.present + d.late + d.absent; })); return `<div class="chart-column ${day.date === today ? 'is-today' : ''}" title="${safeText(day.date + ' · ' + day.recorded + ' سجل')} قد تشمل أعذارًا"><span class="chart-value">${day.recorded || '—'}</span><div class="chart-track"><i class="chart-segment chart-absent" style="height:${100 * day.absent / max}%"></i><i class="chart-segment chart-present" style="height:${100 * (day.present + day.late) / max}%"></i></div><small>${safeText(new Intl.DateTimeFormat('ar-EG', { weekday: 'short' }).format(new Date(day.date + 'T12:00:00')))}</small></div>`; }).join('')}
+        </div>
+        <div class="chart-legend"><span><i class="legend-present"></i>حاضر / متأخر</span><span><i class="legend-absent"></i>غياب مسجل</span></div>
+        <p class="insight-note">المعدل من الحاضر والمتأخر والغائب فقط. الأيام بلا سجلات لا تُحسب غيابًا.</p>
+        <button class="btn btn-secondary btn-block" onclick="switchView('attendance')">متابعة سجل الحضور <span aria-hidden="true">←</span></button>
+      </section>
+    </div>
+    ${STATE.reports && STATE.reports.financialVisible && canNavigate('subscriptions') ? `<section class="panel collection-actions" aria-label="متابعة التحصيل"><div class="panel-header"><div><span class="section-eyebrow">إدارة مالية أوضح</span><h2 class="panel-title">خطوتك التالية في التحصيل</h2><p class="monthly-note">اشتراكات شهر ${safeText(STATE.reports.month || '')} · المبالغ بعد الخصم والدفعات المسجلة.</p></div><button class="btn btn-secondary btn-sm" onclick="switchView('subscriptions')">فتح الفوترة ↗</button></div><div class="collection-actions-grid"><button type="button" onclick="openBillingSummary('overdue')"><span class="collection-label"><i class="attention-dot"></i> اشتراك متأخر</span><strong>${STATE.reports.overdue == null ? 'غير متاح' : STATE.reports.overdue}</strong><small>${STATE.reports.overdueAmount == null ? '' : STATE.reports.overdueAmount.toLocaleString() + ' ج.م متبقية · '}عرض المتأخرات ←</small></button><button type="button" onclick="openBillingSummary('partial')"><span class="collection-label">سداد جزئي</span><strong>${(STATE.reports.subscriptions || {}).partial || 0}</strong><small>متابعة الاشتراكات ذات الدفعات الجزئية ←</small></button><button type="button" onclick="openBillingSummary('')"><span class="collection-label">إجمالي المبالغ المتبقية</span><strong>${STATE.reports.outstanding == null ? 'غير متاح' : STATE.reports.outstanding.toLocaleString()} <em>ج.م</em></strong><small>عرض كل الاشتراكات ←</small></button></div>${STATE.reports.unrecordedPaid ? `<p class="collection-warning" role="status">${STATE.reports.unrecordedPaid} اشتراك مسدد بدون سجل دفع. راجع لوحة المعاينة في الفوترة، ولا تعتبرها تحصيلات مسجلة.</p>` : ''}</section>` : ''}
   `;
   if (activityAllowed()) { c.insertAdjacentHTML('beforeend', activityRecentHtml()); loadRecentActivity(); }
 }
@@ -4119,8 +4201,10 @@ function safeText(value) {
   });
 }
 function localReportDate() {
-  var now = new Date();
-  return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+  var timeZone = typeof STATE !== 'undefined' && STATE.centerTimeZone || 'Africa/Cairo';
+  var parts = new Intl.DateTimeFormat('en-CA', { timeZone: timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+  function part(type) { return parts.find(function(value) { return value.type === type; }).value; }
+  return part('year') + '-' + part('month') + '-' + part('day');
 }
 function newParentReport() { return { children: [], studentId: '', month: localReportDate().slice(0, 7), date: localReportDate(), loading: true, error: '', report: null, today: [], recentGrades: [], student: null, sequence: 0 }; }
 var PARENT_REPORT = newParentReport();
@@ -4505,8 +4589,8 @@ function openStudentDrawer(studentId, selectedStudent) {
         </div>
       </div>
       <div class="wallet-qr-wrap">
-        <svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" style="width:100px;height:100px"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-        <div class="wallet-barcode-text">STUDENT:${s.id}</div>
+        <div id="studentCardQr" role="status" style="color:#242b4d;font-size:12px">جارٍ تجهيز رمز الطالب...</div>
+        <div class="wallet-barcode-text" dir="ltr">STUDENT:${s.id}</div>
       </div>
     </div>
 
@@ -4528,6 +4612,16 @@ function openStudentDrawer(studentId, selectedStudent) {
   `;
 
   modal.showModal();
+  var qrHolder = document.getElementById('studentCardQr'), epoch = STATE.sessionEpoch;
+  api('/api/students/' + encodeURIComponent(s.id)).then(function(data) {
+    if (!qrHolder.isConnected || epoch !== STATE.sessionEpoch) return;
+    if (!data.qrDataUrl || !data.qrDataUrl.startsWith('data:image/png;base64,')) throw new Error('QR_UNAVAILABLE');
+    var image = document.createElement('img');
+    image.src = data.qrDataUrl; image.alt = 'رمز حضور الطالب ' + s.id; image.width = 120; image.height = 120;
+    qrHolder.replaceChildren(image);
+  }).catch(function() {
+    if (qrHolder.isConnected && epoch === STATE.sessionEpoch) qrHolder.textContent = 'تعذر تحميل الرمز. استخدم كود الطالب المكتوب.';
+  });
 }
 
 /* ==========================================================================

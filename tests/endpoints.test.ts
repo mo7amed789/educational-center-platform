@@ -121,6 +121,10 @@ describe('Server & Endpoints test suite', () => {
     expect(newStudent.id).toBeDefined();
     expect(newStudent.name).toBe('طالب اختبار جديد');
 
+    const detailRes = await app.inject({ method: 'GET', url: `/api/students/${newStudent.id}`, headers: { cookie } });
+    expect(detailRes.statusCode).toBe(200);
+    expect(detailRes.json().qrDataUrl).toMatch(/^data:image\/png;base64,/);
+
     // 2. Update the student
     const updateRes = await app.inject({
       method: 'PUT',

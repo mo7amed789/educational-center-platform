@@ -19,9 +19,11 @@ describe('business rules', () => {
     expect(effectiveSubscriptionStatus('paid', '2026-11-10', '2026-11-20')).toBe('paid');
     expect(effectiveSubscriptionStatus('pending', '2026-11-25', '2026-11-20')).toBe('pending');
   });
-  it('a card scan keeps LATE and otherwise marks PRESENT', () => {
+  it('a card scan keeps a recorded status and otherwise marks PRESENT', () => {
     expect(scanAttendanceStatus('LATE')).toBe('LATE');
-    expect(scanAttendanceStatus('ABSENT')).toBe('PRESENT');
+    expect(scanAttendanceStatus('ABSENT')).toBe('ABSENT');
+    expect(scanAttendanceStatus('EXCUSED')).toBe('EXCUSED');
+    expect(scanAttendanceStatus('A')).toBe('ABSENT');
     expect(scanAttendanceStatus(undefined)).toBe('PRESENT');
   });
 });
